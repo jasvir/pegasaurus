@@ -1,0 +1,35 @@
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <img src="docs/logo.png" alt="Pegasaurus"/>
+      <h1>Pegasaurus — CRLF/PEG Playground</h1>
+    </div>
+    <button class="btn" id="btnParse">Parse</button>
+    <select id="examples"></select>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="input">Input</button>
+    <button class="tab" data-tab="parsed">Parsed</button>
+    <button class="tab" data-tab="golden">Golden</button>
+  </div>
+
+  <div id="pane-input" class="pane active">
+    <p><strong>Grammar JSON</strong> (expects <code>{"lang":"PEG","ast":{...}}</code> or bare <code>ast</code>)</p>
+    <textarea id="taGrammar" placeholder='{"lang":"PEG","ast":{"kind":"grammar","rules":{...}}}'></textarea>
+    <p><strong>Input</strong></p>
+    <textarea id="taInput" placeholder='Your input here...'></textarea>
+  </div>
+
+  <div id="pane-parsed" class="pane">
+    <div><strong>Result</strong><div id="status" class="chips"></div></div>
+    <div><strong>Highlight</strong><div id="highlight" class="hl"></div></div>
+    <div><details open><summary><strong>Value Tree</strong></summary><div id="tree" class="tree"></div></details></div>
+    <div><details><summary><strong>Raw</strong></summary><pre id="raw"></pre></details></div>
+  </div>
+
+  <div id="pane-golden" class="pane">
+    <strong>Golden (diff-highlighted)</strong>
+    <pre id="goldenDiff"></pre>
+  </div>
+</div>
