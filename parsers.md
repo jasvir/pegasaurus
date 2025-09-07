@@ -40,7 +40,7 @@ Below is a comprehensive table of PEG (Parsing Expression Grammar) grammars and 
 | Implementation Language | Name / Library | Notes |
 |---|---|---|
 | Python | [Lark SQL Grammar](https://github.com/lark-parser/lark/blob/master/lark/grammars/sql.lark) | SQL grammar example |
-| Rust | [pest SQL Example](https://github.com/pest-parser/pest/blob/master/examples/sql.pest) | Example grammar |
+| Rust | [pest SQL Example](https://github.com/pest-parser/pest/blob/master/grammars/src/grammars/sql.pest) | Example grammar |
 
 ### YAML
 
@@ -89,7 +89,7 @@ Below is a comprehensive table of PEG (Parsing Expression Grammar) grammars and 
 
 | Implementation Language | Name / Library | Notes |
 |---|---|---|
-| Rust | [pest JSON Example](https://github.com/pest-parser/pest/blob/master/examples/json.pest) | Example grammar |
+| Rust | [pest JSON Example](https://github.com/pest-parser/pest/blob/master/grammars/src/grammars/json.pest) | Example grammar |
 | JavaScript | [PEG.js JSON Example](https://github.com/pegjs/pegjs/blob/master/examples/json.pegjs) | Example grammar |
 
 ### Ruby
