@@ -10,6 +10,7 @@
   body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace}
   .wrap{display:grid;grid-template-rows:auto auto 1fr;gap:12px;min-height:100vh;padding:16px}
   .split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .split > *{min-width:0}
   @media (max-width: 900px){ .split{grid-template-columns:1fr} }
   header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   h1{font-size:16px;margin:0;color:#cbd5ff}
@@ -71,6 +72,7 @@
         <div><strong>Highlight</strong><div id="highlight" class="hl"></div></div>
         <div><details open><summary><strong>Value Tree</strong></summary><div id="tree" class="tree"></div></details></div>
         <div><details><summary><strong>Raw</strong></summary><pre id="raw"></pre></details></div>
+        <div><details open><summary><strong>Tracer</strong></summary><pre id="trace"></pre></details></div>
       </div>
       <div>
         <strong>Golden (diff-highlighted)</strong>
@@ -83,33 +85,112 @@
 <script>
 function compileCRLF(ast){
   const rules = {};
+  const trace = { farPos: 0, farCtx: '(start)' };
+  const markFail = (pos, ctx) => { if (pos > trace.farPos) { trace.farPos = pos; trace.farCtx = ctx; } };
   const ok = (v,p)=>({ok:true,value:v,pos:p});
   const fail = {ok:false};
   const pack = fn => { const memo=new Map(); return (s,p)=>{ if(memo.has(p)) return memo.get(p); const r=fn(s,p); memo.set(p,r); return r; }; };
-  const toFn = n => {
+  const toFn = (n, ctxLabel) => {
     switch(n.kind){
       case 'nothing': return pack((s,p)=>ok([],p));
-      case 'terminal': { const t=n.value; return pack((s,p)=>(p<s.length && s[p]===t)?ok(t,p+1):fail); }
-      case 'range': { const {from,to}=n; return pack((s,p)=>(p<s.length && s[p]>=from && s[p]<=to)?ok(s[p],p+1):fail); }
-      case 'rule': { const name=n.name; return pack((s,p)=>{ const f=rules[name]; if(!f) throw new Error('Unknown rule: '+name); return f(s,p); }); }
-      case 'sequence': { const parts=(n.of||[]).map(toFn); return pack((s,p)=>{ let q=p, vals=[]; for(const f of parts){ const r=f(s,q); if(!r.ok) return fail; vals.push(r.value); q=r.pos; } return ok(vals,q); }); }
-      case 'alternative': { const alts=(n.of||[]).map(toFn); return pack((s,p)=>{ for(const f of alts){ const r=f(s,p); if(r.ok) return r; } return fail; }); }
-      case 'negation': { const nxt=toFn(n.next); return pack((s,p)=> nxt(s,p).ok ? fail : ok(null,p)); }
-      case 'star': { const e=toFn(n.expr); return pack((s,p)=>{ let out=[],q=p,r; while((r=e(s,q)).ok){ out.push(r.value); q=r.pos; } return ok(out,q); }); }
-      case 'plus': { const e=toFn(n.expr); return pack((s,p)=>{ const a=e(s,p); if(!a.ok) return fail; let out=[a.value],q=a.pos,r; while((r=e(s,q)).ok){ out.push(r.value); q=r.pos; } return ok(out,q); }); }
-      case 'optional': { const e=toFn(n.expr); return pack((s,p)=>{ const r=e(s,p); return r.ok ? ok([r.value], r.pos) : ok([], p); }); }
+      case 'terminal': { 
+        const t=n.value; 
+        return pack((s,p)=>{
+          if (p<s.length && s[p]===t) return ok(t,p+1);
+          markFail(p, (ctxLabel?ctxLabel+':' : '')+'terminal '+t);
+          return fail;
+        }); 
+      }
+      case 'range': { 
+        const {from,to}=n; 
+        return pack((s,p)=>{
+          if (p<s.length && s[p]>=from && s[p]<=to) return ok(s[p],p+1);
+          markFail(p, (ctxLabel?ctxLabel+':' : '')+'range '+from+'-'+to);
+          return fail;
+        });
+      }
+      case 'rule': { 
+        const name=n.name; 
+        return pack((s,p)=>{
+          const f=rules[name]; 
+          if(!f) throw new Error('Unknown rule: '+name); 
+          const r=f(s,p); 
+          if(!r.ok) markFail(p, 'rule '+name);
+          return r;
+        }); 
+      }
+      case 'sequence': { 
+        const parts=(n.of||[]).map((x,i)=>toFn(x, (ctxLabel?ctxLabel+':' : '')+'seq['+i+']'));
+        return pack((s,p)=>{
+          let q=p, vals=[];
+          for(let i=0;i<parts.length;++i){
+            const f=parts[i];
+            const r=f(s,q);
+            if(!r.ok) { markFail(q, (ctxLabel?ctxLabel+':' : '')+'sequence'); return fail; }
+            vals.push(r.value); q=r.pos;
+          }
+          return ok(vals,q);
+        });
+      }
+      case 'alternative': { 
+        const alts=(n.of||[]).map((x,i)=>toFn(x, (ctxLabel?ctxLabel+':' : '')+'alt['+i+']'));
+        return pack((s,p)=>{
+          for(const f of alts){
+            const r=f(s,p);
+            if(r.ok) return r;
+          }
+          markFail(p, (ctxLabel?ctxLabel+':' : '')+'alternative');
+          return fail;
+        });
+      }
+      case 'negation': { 
+        const nxt=toFn(n.next, (ctxLabel?ctxLabel+':' : '')+'negation');
+        return pack((s,p)=>{
+          if (nxt(s,p).ok) { markFail(p, (ctxLabel?ctxLabel+':' : '')+'negation'); return fail; }
+          return ok(null,p);
+        });
+      }
+      case 'star': { 
+        const e=toFn(n.expr, (ctxLabel?ctxLabel+':' : '')+'star');
+        return pack((s,p)=>{
+          let out=[],q=p,r;
+          while((r=e(s,q)).ok){ out.push(r.value); q=r.pos; }
+          return ok(out,q);
+        });
+      }
+      case 'plus': { 
+        const e=toFn(n.expr, (ctxLabel?ctxLabel+':' : '')+'plus');
+        return pack((s,p)=>{
+          const a=e(s,p);
+          if(!a.ok) { markFail(p, (ctxLabel?ctxLabel+':' : '')+'plus'); return fail; }
+          let out=[a.value],q=a.pos,r; 
+          while((r=e(s,q)).ok){ out.push(r.value); q=r.pos; }
+          return ok(out,q);
+        });
+      }
+      case 'optional': { 
+        const e=toFn(n.expr, (ctxLabel?ctxLabel+':' : '')+'optional');
+        return pack((s,p)=>{
+          const r=e(s,p); 
+          return r.ok ? ok([r.value], r.pos) : ok([], p); 
+        }); 
+      }
       default: throw new Error('Unsupported node kind: '+n.kind);
     }
   };
   for (const k of Object.keys(ast.rules||{})) rules[k]=()=>{ throw new Error('forward ref '+k); };
-  for (const [k,v] of Object.entries(ast.rules||{})) rules[k]=toFn(v);
+  for (const [k,v] of Object.entries(ast.rules||{})) rules[k]=toFn(v, 'rule '+k);
   return {
     rules: Object.keys(rules),
     parse(start,input){
       const src=[...input].map(ch=>ch.codePointAt(0));
       const entry = rules[start] || rules[Object.keys(rules)[0]];
       const r = entry(src,0);
-      return {...r, length:src.length, input};
+      const far = trace.farPos;
+      const upTo = [...input].slice(0, far).join('');
+      const line = (upTo.match(/\n/g)||[]).length + 1;
+      const col = upTo.length - (upTo.lastIndexOf('\n')+1);
+      return {...r, length:src.length, input, farthest:{ pos: far, line, col, ctx: trace.farCtx }};
     }
   };
 }
@@ -131,12 +212,15 @@ function diffGoldenInto(goldenText, parsedText, outEl){
   const g = goldenText.split(/\r?\n/);
   const p = parsedText.split(/\r?\n/);
   const max = Math.max(g.length, p.length);
+  const norm = s => s.replace(/\s+/g, ' ').trim();
   let html='';
   for (let i=0;i<max;i++){
     const gl = g[i] ?? '';
     const pl = p[i] ?? '';
+    const same = norm(gl) === norm(pl);
     const line = safe(gl);
-    html += (gl===pl) ? (line + (i<max-1?'\n':'')) : (`<span class="diff-line">${line}</span>` + (i<max-1?'\n':''));
+    html += same ? (line + (i<max-1?'\n':''))
+                 : (`<span class="diff-line">${line}</span>` + (i<max-1?'\n':''));
   }
   outEl.innerHTML = html;
 }
@@ -289,7 +373,8 @@ const ABNF_AST_ONLY = JSON.stringify(JSON.parse(`{
       ]},
       "c-nl": {"kind": "alternative", "of": [
         {"kind": "rule", "name": "comment"},
-        {"kind": "rule", "name": "CRLF"}
+        {"kind": "rule", "name": "CRLF"},
+        {"kind": "rule", "name": "LF"}
       ]},
       "comment": {"kind": "sequence", "of": [
         {"kind": "terminal", "value": 59},
@@ -297,7 +382,10 @@ const ABNF_AST_ONLY = JSON.stringify(JSON.parse(`{
           {"kind": "rule", "name": "WSP"},
           {"kind": "rule", "name": "VCHAR"}
         ]}},
-        {"kind": "rule", "name": "CRLF"}
+        {"kind": "alternative", "of": [
+          {"kind": "rule", "name": "CRLF"},
+          {"kind": "rule", "name": "LF"}
+        ]}
       ]},
       "alternation": {"kind": "sequence", "of": [
         {"kind": "rule", "name": "concatenation"},
@@ -320,12 +408,12 @@ const ABNF_AST_ONLY = JSON.stringify(JSON.parse(`{
         {"kind": "rule", "name": "element"}
       ]},
       "repeat": {"kind": "alternative", "of": [
-        {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}},
         {"kind": "sequence", "of": [
           {"kind": "star", "expr": {"kind": "rule", "name": "DIGIT"}},
           {"kind": "terminal", "value": 42},
           {"kind": "star", "expr": {"kind": "rule", "name": "DIGIT"}}
-        ]}
+        ]},
+        {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}}
       ]},
       "element": {"kind": "alternative", "of": [
         {"kind": "rule", "name": "rulename"},
@@ -446,7 +534,8 @@ const EXAMPLES = {
       const merged = mergeGrammarAsts(abnfAst, coreObj.ast);
       return JSON.stringify({lang:"PEG", ast: merged}, null, 2);
     },
-    input: () => `rulelist       =  1*( rule / (*c-wsp c-nl) )
+    input: () => {
+      const raw = `rulelist       =  1*( rule / (*c-wsp c-nl) )
 rule           =  rulename defined-as elements c-nl
 rulename       =  ALPHA *(ALPHA / DIGIT / "-")
 defined-as     =  *c-wsp ("=" / "=/") *c-wsp
@@ -471,7 +560,9 @@ dec-val        =  "d" 1*DIGIT
                [ 1*("." 1*DIGIT) / ("-" 1*DIGIT) ]
 hex-val        =  "x" 1*HEXDIG
                [ 1*("." 1*HEXDIG) / ("-" 1*HEXDIG) ]
-prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`,
+prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
+      return raw.replace(/\n/g, '\r\n') + '\r\n';
+    },
     goldenText: () => ABNF_AST_ONLY,
     normalizeParsed(v){ return v; }
   },
@@ -537,12 +628,14 @@ document.getElementById('btnParse').onclick = () => {
   else if (res.ok) st.innerHTML = '<span class="status fail">Partial match</span> <span class="chip">pos '+res.pos+' / '+res.length+'</span>';
   else st.innerHTML = '<span class="status fail">No match</span>';
 
-  highlight(document.getElementById('highlight'), res.input, res.ok?res.pos:0);
+  highlight(document.getElementById('highlight'), res.input, res.ok?res.pos:(res.farthest?res.farthest.pos:0));
 
   const ex = EXAMPLES[sel.value];
   const normalized = ex.normalizeParsed(res.ok?res.value:'(no value)');
   renderTree(document.getElementById('tree'), normalized);
   document.getElementById('raw').textContent = JSON.stringify(res, null, 2);
+  const tr = res.farthest ? `farthest pos: ${res.farthest.pos}\nline: ${res.farthest.line}, col: ${res.farthest.col}\ncontext: ${res.farthest.ctx}` : 'n/a';
+  document.getElementById('trace').textContent = tr;
 
   const parsedText = (typeof normalized === 'string' || typeof normalized === 'number')
     ? String(normalized)
