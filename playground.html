@@ -46,7 +46,6 @@ textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);bor
       <h1>Pegasaurus — PEG Playground</h1>
     </div>
     <select id="examples"></select>
-    <button class="btn" id="btnParse">Parse</button>
   </header>
 
   <div class="tabs">
@@ -534,6 +533,7 @@ const EXAMPLES = {
     grammar: () => JSON_CRLF,
     input: () => JSON_CRLF,
     goldenText: () => JSON_CRLF,
+    goldenUrl: 'https://raw.githubusercontent.com/organix/crlf/master/examples/JSON.peg',
     normalizeParsed(v){ return Array.isArray(v)&&v.length===3 ? v[1] : v; }
   },
   "ABNF.peg": {
@@ -572,6 +572,7 @@ hex-val        =  "x" 1*HEXDIG
 prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
       return raw.replace(/\n/g, '\r\n') + '\r\n';
     },
+    goldenUrl: 'https://raw.githubusercontent.com/organix/crlf/master/examples/ABNF.peg',
     goldenText: () => ABNF_AST_ONLY,
     normalizeParsed(v){ return v; }
   },
@@ -579,11 +580,13 @@ prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
     grammar: () => CORE_CRLF,
     input: () => "A",
     goldenText: () => "65",
+    goldenUrl: 'https://raw.githubusercontent.com/organix/crlf/master/examples/core.peg',
     normalizeParsed(v){ return typeof v==='number'? v : v; }
   }
 };
 
 const sel = document.getElementById('examples');
+let currentGoldenText = '';
 for (const k of Object.keys(EXAMPLES)) {
   const o=document.createElement('option'); o.value=k; o.textContent=k; sel.appendChild(o);
 }
@@ -600,7 +603,17 @@ function loadExample(name){
   document.getElementById('highlight').innerHTML = '';
   document.getElementById('tree').innerHTML = '';
   document.getElementById('raw').textContent = '';
-  document.getElementById('goldenDiff').textContent = '';
+  const goldEl = document.getElementById('goldenDiff');
+  goldEl.textContent = '';
+  currentGoldenText = '';
+  if (ex.goldenUrl) {
+    fetch(ex.goldenUrl, {cache:'no-store'})
+      .then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP '+r.status)))
+      .then(txt => { currentGoldenText = txt; goldEl.textContent = txt; })
+      .catch(() => { try { currentGoldenText = ex.goldenText(); goldEl.textContent = currentGoldenText; } catch { goldEl.textContent = '(failed to load golden)'; } });
+  } else {
+    try { currentGoldenText = ex.goldenText(); goldEl.textContent = currentGoldenText; } catch { goldEl.textContent = ''; }
+  }
 
   // Return to Input tab after switching examples
   switchTab('input');
@@ -608,7 +621,6 @@ function loadExample(name){
 sel.onchange = ()=>loadExample(sel.value);
 sel.value = "JSON.peg"; sel.onchange();
 
-document.getElementById('btnParse').addEventListener('click', parseNow);
 
 function parseNow(){
   const grammarTxt = document.getElementById('taGrammar').value;
@@ -651,7 +663,7 @@ function parseNow(){
   const parsedText = (typeof normalized === 'string' || typeof normalized === 'number')
     ? String(normalized)
     : JSON.stringify(normalized, null, 2);
-  const goldenText = ex.goldenText();
+  const goldenText = currentGoldenText || ex.goldenText();
   diffGoldenInto(goldenText, parsedText, document.getElementById('goldenDiff'));
 }
 
