@@ -1,17 +1,129 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Pegasaurus</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pegasaurus — PEG Playground & Archive</title>
+  <style>
+    :root{--bg:#ffffff;--panel:#ffffff;--card:#ffffff;--mut:#6b7280;--line:#e5e7eb;--ink:#111827;--accent:#eff6ff;--ok:#15803d;--fail:#dc2626}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    a{color:#1d4ed8;text-decoration:none}
+    a:hover{text-decoration:underline}
+    .wrap{max-width:980px;margin:0 auto;padding:32px 20px}
+    header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+    .logo{width:40px;height:40px;border-radius:8px}
+    h1{font-size:22px;margin:0}
+    .lead{color:#374151;margin:8px 0 20px}
+    .cta{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 36px}
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#f8fafc;color:#111827}
+    .btn.primary{background:#111827;color:white;border-color:#111827}
+    .btn.secondary{background:#f1f5f9}
+
+    section{margin:32px 0;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+    section h2{font-size:18px;margin:0 0 8px}
+    section p{margin:8px 0}
+    ul{margin:8px 0 0 20px}
+    code, pre{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    .note{color:var(--mut)}
+
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+    @media (max-width: 900px){ .two{grid-template-columns:1fr} }
+
+    .card{padding:16px;border:1px solid var(--line);border-radius:12px;background:#fff}
+  </style>
 </head>
 <body>
-    <img src="docs/logo.png" alt="Pegasaurus Logo" width="100">
-    <h1>Pegasaurus</h1>
-    <p>Experiments with PEG (Parsing Expression Grammar) parsers, starting from the <a href="https://github.com/organix/crlf">crlf project</a>.</p>
+  <div class="wrap">
+    <header>
+      <img src="docs/logo.png" alt="Pegasaurus" class="logo" />
+      <h1>Pegasaurus — PEG Playground & Archive</h1>
+    </header>
+
+    <p class="lead">
+      Experiments with <strong>PEG</strong> (Parsing Expression Grammar) — starting from
+      <a href="https://github.com/organix/crlf">crlf</a>’s JSON representation of PEG grammars — to build
+      a small parser generator and a public archive of consistent PEG grammars.
+    </p>
+
+    <div class="cta">
+      <a class="btn primary" href="playground.html">Open the Playground</a>
+      <a class="btn secondary" href="parsers.html">Browse PEG Grammars</a>
+      <a class="btn" href="https://en.wikipedia.org/wiki/Parsing_expression_grammar" target="_blank" rel="noopener">What is PEG?</a>
+    </div>
+
     <section>
-        <h2>About PEG Parsers</h2>
-        <p>PEG parsers are a type of parser based on Parsing Expression Grammar, a formal grammar framework for describing syntax. For more information, see <a href="https://en.wikipedia.org/wiki/Parsing_expression_grammar">Wikipedia's PEG article</a>.</p>
+      <h2>What is a PEG parser?</h2>
+      <p>
+        A <em>Parsing Expression Grammar</em> describes a language using <strong>expressions</strong> and
+        <strong>ordered choice</strong>. A PEG parser tries alternatives in order and commits to the first
+        match, which means PEG grammars are typically <strong>unambiguous</strong> by construction. Common
+        PEG implementations use <em>packrat parsing</em> (memoized recursive descent) for linear-time behavior
+        on deterministic grammars at the cost of memory.
+      </p>
+      <p class="note">Quick read: <a href="https://en.wikipedia.org/wiki/Parsing_expression_grammar" target="_blank" rel="noopener">Wikipedia: Parsing Expression Grammar</a></p>
+      <div class="two">
+        <div class="card">
+          <h3 style="margin:0 0 6px">Why PEG can be useful</h3>
+          <ul>
+            <li><strong>Deterministic parsing</strong> via ordered choice (no separate precedence table needed).</li>
+            <li><strong>Scannerless</strong> by design — lexing and parsing unified when desired.</li>
+            <li><strong>Readable</strong> grammars with a small set of operators (sequence, choice, repetition, lookahead).</li>
+            <li><strong>Packrat</strong> memoization → predictable performance for many practical grammars.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 6px">PEG vs. EBNF (at a glance)</h3>
+          <ul>
+            <li>PEG uses <em>ordered</em> choice; EBNF’s “|” is <em>set</em> choice (no inherent order).</li>
+            <li>PEG commits to the first successful alternative; EBNF is often compiled to LR/LL with backtracking/lookahead rules.</li>
+            <li>PEG can be <em>scannerless</em>; EBNF workflows usually separate lexer and parser.</li>
+            <li>Left recursion: classic PEG/packrat disallows it (needs rewriting); many EBNF→LR tools handle it naturally.</li>
+          </ul>
+        </div>
+      </div>
     </section>
-    <p><a href="parsers.md">See existing PEG parsers</a></p>
+
+    <section>
+      <h2>What we’re building</h2>
+      <p>
+        We adopt <strong>crlf</strong>’s attempt to represent PEG grammars as a <strong>uniform JSON</strong>
+        structure and use it to:
+      </p>
+      <ul>
+        <li>Prototype a small <strong>parser generator</strong> that executes PEG JSON (packrat-style).</li>
+        <li>Provide a <strong>web playground</strong> for loading a grammar JSON, entering input, and inspecting the parse/value tree.</li>
+        <li>Maintain a growing <strong>archive</strong> of PEG grammars serialized to JSON.</li>
+      </ul>
+      <p class="note">See also: crlf’s PEG format write‑up in their repo and our examples (ABNF.peg, JSON.peg, core.peg) in the playground.</p>
+    </section>
+
+    <section>
+      <h2>Why a consistent format for grammars?</h2>
+      <p>
+        EBNF has long benefited from broadly consistent notation across tools. PEGs, however, exist in many dialects
+        (Peggy/PEG.js, Ohm, OMeta, TatSu, LPEG, pest, etc.), which complicates reuse and analysis. A <strong>single JSON
+        representation</strong> enables:
+      </p>
+      <ul>
+        <li><strong>Interchange</strong>: move grammars between tools without hand‑converting syntax.</li>
+        <li><strong>Tooling</strong>: build linters, visualizers, and test harnesses once against the JSON schema.</li>
+        <li><strong>Archival</strong>: version and diff grammars as plain structured data.</li>
+      </ul>
+      <p>
+        Explore the landscape of PEG grammars and implementations in
+        <a href="parsers.html">parsers</a> <span class="note">(<a href="parsers.md">Markdown</a>)</span>. Our aim is to assemble an <strong>archive of consistent PEG grammars as JSON</strong>
+        and see how far we can push cross‑tool reuse.
+      </p>
+    </section>
+
+    <section>
+      <h2>Get started</h2>
+      <ul>
+        <li><a href="playground.html">Open the PEG Playground</a> — load a grammar JSON, type input, compare with a golden reference.</li>
+        <li><a href="parsers.md">Browse existing PEG grammars & tools</a> — links out to many ecosystems and example grammars.</li>
+      </ul>
+    </section>
+  </div>
 </body>
 </html>
