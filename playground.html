@@ -41,10 +41,10 @@ textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);bor
 <body>
 <div class="wrap">
   <header>
-    <div class="logo">
+    <a href="index.html" class="logo">
       <img src="docs/logo.png" alt="Pegasaurus"/>
       <h1>Pegasaurus — PEG Playground</h1>
-    </div>
+    </a>
     <select id="examples"></select>
   </header>
 
@@ -76,8 +76,10 @@ textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);bor
         <div><details open><summary><strong>Tracer</strong></summary><pre id="trace"></pre></details></div>
       </div>
       <div>
-        <strong>Golden (diff-highlighted)</strong>
-        <pre id="goldenDiff"></pre>
+        
+        <div style="margin-top:12px"><strong>Serialized (from parsed value)</strong>
+          <pre id="serializedText"></pre>
+        </div>
       </div>
     </div>
   </div>
@@ -208,22 +210,6 @@ function renderTree(el,v){
       const ul=document.createElement('ul'); for(const [k,val] of Object.entries(x)){ const li=document.createElement('li'); li.innerHTML=`<span style="color:#9aa0a6">${k}:</span> `; li.appendChild(r(val)); ul.appendChild(li); } d.appendChild(ul); return d; }
     const s=document.createElement('span'); s.textContent=String(x); return s;
   }
-}
-function diffGoldenInto(goldenText, parsedText, outEl){
-  const g = goldenText.split(/\r?\n/);
-  const p = parsedText.split(/\r?\n/);
-  const max = Math.max(g.length, p.length);
-  const norm = s => s.replace(/\s+/g, ' ').trim();
-  let html='';
-  for (let i=0;i<max;i++){
-    const gl = g[i] ?? '';
-    const pl = p[i] ?? '';
-    const same = norm(gl) === norm(pl);
-    const line = safe(gl);
-    html += same ? (line + (i<max-1?'\n':''))
-                 : (`<span class="diff-line">${line}</span>` + (i<max-1?'\n':''));
-  }
-  outEl.innerHTML = html;
 }
 function switchTab(name){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.tab===name));
@@ -532,8 +518,6 @@ const EXAMPLES = {
   "JSON.peg": {
     grammar: () => JSON_CRLF,
     input: () => JSON_CRLF,
-    goldenText: () => JSON_CRLF,
-    goldenUrl: 'https://raw.githubusercontent.com/organix/crlf/master/examples/JSON.peg',
     normalizeParsed(v){ return Array.isArray(v)&&v.length===3 ? v[1] : v; }
   },
   "ABNF.peg": {
@@ -572,21 +556,305 @@ hex-val        =  "x" 1*HEXDIG
 prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
       return raw.replace(/\n/g, '\r\n') + '\r\n';
     },
-    goldenUrl: 'https://raw.githubusercontent.com/organix/crlf/master/examples/ABNF.peg',
-    goldenText: () => ABNF_AST_ONLY,
     normalizeParsed(v){ return v; }
   },
   "core.peg": {
     grammar: () => CORE_CRLF,
     input: () => "A",
-    goldenText: () => "65",
-    goldenUrl: 'https://raw.githubusercontent.com/organix/crlf/master/examples/core.peg',
     normalizeParsed(v){ return typeof v==='number'? v : v; }
+  }
+  ,
+  "python-min.peg": {
+    grammar: () => `{
+  "lang": "PEG",
+  "ast": {
+    "kind": "grammar",
+    "rules": {
+      "file_input": {"kind": "sequence", "of": [
+        {"kind": "rule", "name": "S"},
+        {"kind": "rule", "name": "stmt_list"},
+        {"kind": "rule", "name": "S"}
+      ]},
+      "stmt_list": {"kind": "sequence", "of": [
+        {"kind": "rule", "name": "stmt"},
+        {"kind": "star", "expr": {"kind": "sequence", "of": [
+          {"kind": "plus", "expr": {"kind": "rule", "name": "NEWLINE"}},
+          {"kind": "rule", "name": "S"},
+          {"kind": "rule", "name": "stmt"}
+        ]}},
+        {"kind": "star", "expr": {"kind": "rule", "name": "NEWLINE"}}
+      ]},
+      "stmt": {"kind": "alternative", "of": [
+        {"kind": "rule", "name": "simple_stmt"}
+      ]},
+      "simple_stmt": {"kind": "alternative", "of": [
+        {"kind": "rule", "name": "assignment"},
+        {"kind": "rule", "name": "expr"}
+      ]},
+      "assignment": {"kind": "sequence", "of": [
+        {"kind": "rule", "name": "NAME"},
+        {"kind": "rule", "name": "S"},
+        {"kind": "terminal", "value": 61},
+        {"kind": "rule", "name": "S"},
+        {"kind": "rule", "name": "expr"}
+      ]},
+      "expr": {"kind": "sequence", "of": [
+        {"kind": "rule", "name": "term"},
+        {"kind": "star", "expr": {"kind": "sequence", "of": [
+          {"kind": "rule", "name": "S"},
+          {"kind": "alternative", "of": [
+            {"kind": "terminal", "value": 43},
+            {"kind": "terminal", "value": 45}
+          ]},
+          {"kind": "rule", "name": "S"},
+          {"kind": "rule", "name": "term"}
+        ]}}
+      ]},
+      "term": {"kind": "sequence", "of": [
+        {"kind": "rule", "name": "factor"},
+        {"kind": "star", "expr": {"kind": "sequence", "of": [
+          {"kind": "rule", "name": "S"},
+          {"kind": "alternative", "of": [
+            {"kind": "terminal", "value": 42},
+            {"kind": "terminal", "value": 47}
+          ]},
+          {"kind": "rule", "name": "S"},
+          {"kind": "rule", "name": "factor"}
+        ]}}
+      ]},
+      "factor": {"kind": "alternative", "of": [
+        {"kind": "sequence", "of": [
+          {"kind": "alternative", "of": [
+            {"kind": "terminal", "value": 43},
+            {"kind": "terminal", "value": 45}
+          ]},
+          {"kind": "rule", "name": "S"},
+          {"kind": "rule", "name": "factor"}
+        ]},
+        {"kind": "rule", "name": "atom"}
+      ]},
+      "atom": {"kind": "alternative", "of": [
+        {"kind": "rule", "name": "NUMBER"},
+        {"kind": "rule", "name": "STRING"},
+        {"kind": "rule", "name": "NAME"},
+        {"kind": "sequence", "of": [
+          {"kind": "terminal", "value": 40},
+          {"kind": "rule", "name": "S"},
+          {"kind": "rule", "name": "expr"},
+          {"kind": "rule", "name": "S"},
+          {"kind": "terminal", "value": 41}
+        ]}
+      ]},
+      "NAME": {"kind": "sequence", "of": [
+        {"kind": "alternative", "of": [
+          {"kind": "rule", "name": "LETTER"},
+          {"kind": "terminal", "value": 95}
+        ]},
+        {"kind": "star", "expr": {"kind": "alternative", "of": [
+          {"kind": "rule", "name": "LETTER"},
+          {"kind": "rule", "name": "DIGIT"},
+          {"kind": "terminal", "value": 95}
+        ]}}
+      ]},
+      "LETTER": {"kind": "alternative", "of": [
+        {"kind": "range", "from": 65, "to": 90},
+        {"kind": "range", "from": 97, "to": 122}
+      ]},
+      "DIGIT": {"kind": "range", "from": 48, "to": 57},
+      "NUMBER": {"kind": "alternative", "of": [
+        {"kind": "sequence", "of": [
+          {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}},
+          {"kind": "optional", "expr": {"kind": "sequence", "of": [
+            {"kind": "terminal", "value": 46},
+            {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}}
+          ]}}
+        ]},
+        {"kind": "sequence", "of": [
+          {"kind": "terminal", "value": 46},
+          {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}}
+        ]}
+      ]},
+      "STRING": {"kind": "alternative", "of": [
+        {"kind": "sequence", "of": [
+          {"kind": "terminal", "value": 34},
+          {"kind": "star", "expr": {"kind": "rule", "name": "DQ_CHAR"}},
+          {"kind": "terminal", "value": 34}
+        ]},
+        {"kind": "sequence", "of": [
+          {"kind": "terminal", "value": 39},
+          {"kind": "star", "expr": {"kind": "rule", "name": "SQ_CHAR"}},
+          {"kind": "terminal", "value": 39}
+        ]}
+      ]},
+      "DQ_CHAR": {"kind": "alternative", "of": [
+        {"kind": "range", "from": 32, "to": 33},
+        {"kind": "range", "from": 35, "to": 126}
+      ]},
+      "SQ_CHAR": {"kind": "alternative", "of": [
+        {"kind": "range", "from": 32, "to": 38},
+        {"kind": "range", "from": 40, "to": 126}
+      ]},
+      "S": {"kind": "star", "expr": {"kind": "alternative", "of": [
+        {"kind": "terminal", "value": 32},
+        {"kind": "terminal", "value": 9}
+      ]}},
+      "NEWLINE": {"kind": "alternative", "of": [
+        {"kind": "terminal", "value": 10},
+        {"kind": "sequence", "of": [
+          {"kind": "terminal", "value": 13},
+          {"kind": "terminal", "value": 10}
+        ]}
+      ]}
+    }
+  }
+}`,
+    input: () => `a = 1 + 2\nb = a * (3 + 4)\nmessage = "hello" + " world"\n`,
+    normalizeParsed(v){ return v; }
+  },
+  "regex.peg": {
+    grammar: () => `{
+  "lang": "PEG",
+  "ast": {
+    "kind": "grammar",
+    "rules": {
+      "Regex": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "rule", "name": "Sequence" },
+          { "kind": "star", "expr": { "kind": "sequence", "of": [
+            { "kind": "terminal", "value": 124 },
+            { "kind": "rule", "name": "Sequence" }
+          ]}}
+        ]
+      },
+      "Sequence": {
+        "kind": "star",
+        "expr": { "kind": "rule", "name": "Piece" }
+      },
+      "Piece": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "rule", "name": "Atom" },
+          { "kind": "optional", "expr": { "kind": "rule", "name": "Quant" } }
+        ]
+      },
+      "Quant": {
+        "kind": "alternative",
+        "of": [
+          { "kind": "terminal", "value": 42 },  
+          { "kind": "terminal", "value": 43 },  
+          { "kind": "terminal", "value": 63 }   
+        ]
+      },
+      "Atom": {
+        "kind": "alternative",
+        "of": [
+          { "kind": "rule", "name": "Group" },
+          { "kind": "rule", "name": "CharClass" },
+          { "kind": "rule", "name": "Dot" },
+          { "kind": "rule", "name": "Escaped" },
+          { "kind": "rule", "name": "LITERAL" }
+        ]
+      },
+      "Group": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "terminal", "value": 40 },   
+          { "kind": "rule", "name": "Regex" },
+          { "kind": "terminal", "value": 41 }    
+        ]
+      },
+      "Dot": { "kind": "terminal", "value": 46 },
+      "Escaped": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "terminal", "value": 92 },   
+          { "kind": "rule", "name": "ANY" }
+        ]
+      },
+      "LITERAL": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "negation", "next": { "kind": "alternative", "of": [
+            { "kind": "terminal", "value": 40 },  
+            { "kind": "terminal", "value": 41 },  
+            { "kind": "terminal", "value": 91 },  
+            { "kind": "terminal", "value": 93 },  
+            { "kind": "terminal", "value": 124 }, 
+            { "kind": "terminal", "value": 42 },  
+            { "kind": "terminal", "value": 43 },  
+            { "kind": "terminal", "value": 63 },  
+            { "kind": "terminal", "value": 46 },  
+            { "kind": "terminal", "value": 92 }   
+          ]}},
+          { "kind": "rule", "name": "ANY" }
+        ]
+      },
+      "CharClass": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "terminal", "value": 91 },    
+          { "kind": "optional", "expr": { "kind": "terminal", "value": 94 } }, 
+          { "kind": "plus", "expr": { "kind": "rule", "name": "ClassItem" } },
+          { "kind": "terminal", "value": 93 }     
+        ]
+      },
+      "ClassItem": {
+        "kind": "alternative",
+        "of": [
+          { "kind": "rule", "name": "Range" },
+          { "kind": "rule", "name": "ClassChar" }
+        ]
+      },
+      "Range": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "alternative", "of": [
+            { "kind": "rule", "name": "EscIn" },
+            { "kind": "rule", "name": "BaseChar" }
+          ]},
+          { "kind": "terminal", "value": 45 },     
+          { "kind": "alternative", "of": [
+            { "kind": "rule", "name": "EscIn" },
+            { "kind": "rule", "name": "BaseChar" }
+          ]}
+        ]
+      },
+      "ClassChar": {
+        "kind": "alternative",
+        "of": [
+          { "kind": "rule", "name": "EscIn" },
+          { "kind": "rule", "name": "BaseChar" },
+          { "kind": "terminal", "value": 45 }      
+        ]
+      },
+      "EscIn": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "terminal", "value": 92 },     
+          { "kind": "rule", "name": "ANY" }
+        ]
+      },
+      "BaseChar": {
+        "kind": "sequence",
+        "of": [
+          { "kind": "negation", "next": { "kind": "alternative", "of": [
+            { "kind": "terminal", "value": 93 },   
+            { "kind": "terminal", "value": 45 }    
+          ]}},
+          { "kind": "rule", "name": "ANY" }
+        ]
+      },
+      "ANY": { "kind": "range", "from": 0, "to": 1114111 }
+    }
+  }
+}`,
+    input: () => `a(b|c)*\\d+\\.[a-zA-Z_][a-z0-9_]*`,
+    normalizeParsed(v){ return v; }
   }
 };
 
 const sel = document.getElementById('examples');
-let currentGoldenText = '';
 for (const k of Object.keys(EXAMPLES)) {
   const o=document.createElement('option'); o.value=k; o.textContent=k; sel.appendChild(o);
 }
@@ -603,17 +871,9 @@ function loadExample(name){
   document.getElementById('highlight').innerHTML = '';
   document.getElementById('tree').innerHTML = '';
   document.getElementById('raw').textContent = '';
-  const goldEl = document.getElementById('goldenDiff');
-  goldEl.textContent = '';
-  currentGoldenText = '';
-  if (ex.goldenUrl) {
-    fetch(ex.goldenUrl, {cache:'no-store'})
-      .then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP '+r.status)))
-      .then(txt => { currentGoldenText = txt; goldEl.textContent = txt; })
-      .catch(() => { try { currentGoldenText = ex.goldenText(); goldEl.textContent = currentGoldenText; } catch { goldEl.textContent = '(failed to load golden)'; } });
-  } else {
-    try { currentGoldenText = ex.goldenText(); goldEl.textContent = currentGoldenText; } catch { goldEl.textContent = ''; }
-  }
+  document.getElementById('trace').textContent = '';
+  // Initialize right column comparison panes
+  document.getElementById('serializedText').textContent = '';
 
   // Return to Input tab after switching examples
   switchTab('input');
@@ -659,12 +919,11 @@ function parseNow(){
   document.getElementById('raw').textContent = JSON.stringify(res, null, 2);
   const tr = res.farthest ? `farthest pos: ${res.farthest.pos}\nline: ${res.farthest.line}, col: ${res.farthest.col}\ncontext: ${res.farthest.ctx}` : 'n/a';
   document.getElementById('trace').textContent = tr;
-
-  const parsedText = (typeof normalized === 'string' || typeof normalized === 'number')
+  // Update comparison panes
+  const serialized = (typeof normalized === 'string' || typeof normalized === 'number')
     ? String(normalized)
     : JSON.stringify(normalized, null, 2);
-  const goldenText = currentGoldenText || ex.goldenText();
-  diffGoldenInto(goldenText, parsedText, document.getElementById('goldenDiff'));
+  document.getElementById('serializedText').textContent = serialized;
 }
 
 
