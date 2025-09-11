@@ -7,23 +7,23 @@
 <style>
   :root{--bg:#ffffff;--panel:#ffffff;--card:#ffffff;--mut:#6b7280;--line:#e5e7eb;--ink:#111827;--accent:#eff6ff;--ok:#15803d;--fail:#dc2626}
   *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif}
-.mono{font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  .mono{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   .wrap{display:grid;grid-template-rows:auto auto 1fr;gap:12px;min-height:100vh;padding:16px}
   .split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .split > *{min-width:0}
-  @media (max-width: 900px){ .split{grid-template-columns:1fr} }
+  .split>*{min-width:0}
+  @media (max-width:900px){.split{grid-template-columns:1fr}}
   header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   h1{font-size:16px;margin:0;color:#111827}
   .btn, select{background:#f3f4f6;border:1px solid var(--line);color:#111827;padding:6px 12px;border-radius:10px;cursor:pointer}
   .btn:hover{filter:brightness(1.05)}
-  .tabs{display:flex;gap:0.5rem;border-bottom:1px solid var(--line)}
+  .tabs{display:flex;gap:.5rem;border-bottom:1px solid var(--line)}
   .tab{appearance:none;background:transparent;border:none;border-bottom:2px solid transparent;padding:8px 12px;margin:0;cursor:pointer;color:#6b7280;font-weight:600}
   .tab:hover{color:#374151}
   .tab.active{color:#111827;border-color:#3b82f6}
   .pane{display:none}
   .pane.active{display:block}
-textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink);overflow:auto;white-space:pre-wrap;font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace}
+  textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink);overflow:auto;white-space:pre-wrap;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
   .chip{padding:2px 6px;border-radius:999px;background:#f3f4f6;border:1px solid var(--line)}
   .status.ok{color:var(--ok);font-weight:700}
@@ -32,9 +32,8 @@ textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);bor
   .consumed{background:#dcfce7}
   .remaining{color:#9ca3af}
   .tree ul{list-style:none;margin:2px 0 2px 14px;padding-left:8px;border-left:1px dashed var(--line)}
-  .diff-line{background:#fee2e2;display:block}
   details summary{cursor:pointer}
-  .logo{display:flex;align-items:center;gap:10px}
+  .logo{display:flex;align-items:center;gap:10px;text-decoration:none}
   .logo img{width:28px;height:28px;border-radius:6px}
 </style>
 </head>
@@ -46,6 +45,7 @@ textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);bor
       <h1>Pegasaurus — PEG Playground</h1>
     </a>
     <select id="examples"></select>
+    <a id="exampleSource" class="btn" style="text-decoration:none; display:none;" target="_blank" rel="noopener">Source</a>
   </header>
 
   <div class="tabs">
@@ -76,7 +76,6 @@ textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);bor
         <div><details open><summary><strong>Tracer</strong></summary><pre id="trace"></pre></details></div>
       </div>
       <div>
-        
         <div style="margin-top:12px"><strong>Serialized (from parsed value)</strong>
           <pre id="serializedText"></pre>
         </div>
@@ -86,6 +85,7 @@ textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);bor
 </div>
 
 <script>
+/* ---- PEG runtime for CRLF AST ---- */
 function compileCRLF(ast){
   const rules = {};
   const trace = { farPos: 0, farCtx: '(start)' };
@@ -96,33 +96,33 @@ function compileCRLF(ast){
   const toFn = (n, ctxLabel) => {
     switch(n.kind){
       case 'nothing': return pack((s,p)=>ok([],p));
-      case 'terminal': { 
-        const t=n.value; 
+      case 'terminal': {
+        const t=n.value;
         return pack((s,p)=>{
           if (p<s.length && s[p]===t) return ok(t,p+1);
           markFail(p, (ctxLabel?ctxLabel+':' : '')+'terminal '+t);
           return fail;
-        }); 
+        });
       }
-      case 'range': { 
-        const {from,to}=n; 
+      case 'range': {
+        const {from,to}=n;
         return pack((s,p)=>{
           if (p<s.length && s[p]>=from && s[p]<=to) return ok(s[p],p+1);
           markFail(p, (ctxLabel?ctxLabel+':' : '')+'range '+from+'-'+to);
           return fail;
         });
       }
-      case 'rule': { 
-        const name=n.name; 
+      case 'rule': {
+        const name=n.name;
         return pack((s,p)=>{
-          const f=rules[name]; 
-          if(!f) throw new Error('Unknown rule: '+name); 
-          const r=f(s,p); 
+          const f=rules[name];
+          if(!f) throw new Error('Unknown rule: '+name);
+          const r=f(s,p);
           if(!r.ok) markFail(p, 'rule '+name);
           return r;
-        }); 
+        });
       }
-      case 'sequence': { 
+      case 'sequence': {
         const parts=(n.of||[]).map((x,i)=>toFn(x, (ctxLabel?ctxLabel+':' : '')+'seq['+i+']'));
         return pack((s,p)=>{
           let q=p, vals=[];
@@ -135,7 +135,7 @@ function compileCRLF(ast){
           return ok(vals,q);
         });
       }
-      case 'alternative': { 
+      case 'alternative': {
         const alts=(n.of||[]).map((x,i)=>toFn(x, (ctxLabel?ctxLabel+':' : '')+'alt['+i+']'));
         return pack((s,p)=>{
           for(const f of alts){
@@ -146,14 +146,14 @@ function compileCRLF(ast){
           return fail;
         });
       }
-      case 'negation': { 
+      case 'negation': {
         const nxt=toFn(n.next, (ctxLabel?ctxLabel+':' : '')+'negation');
         return pack((s,p)=>{
           if (nxt(s,p).ok) { markFail(p, (ctxLabel?ctxLabel+':' : '')+'negation'); return fail; }
           return ok(null,p);
         });
       }
-      case 'star': { 
+      case 'star': {
         const e=toFn(n.expr, (ctxLabel?ctxLabel+':' : '')+'star');
         return pack((s,p)=>{
           let out=[],q=p,r;
@@ -161,22 +161,22 @@ function compileCRLF(ast){
           return ok(out,q);
         });
       }
-      case 'plus': { 
+      case 'plus': {
         const e=toFn(n.expr, (ctxLabel?ctxLabel+':' : '')+'plus');
         return pack((s,p)=>{
           const a=e(s,p);
           if(!a.ok) { markFail(p, (ctxLabel?ctxLabel+':' : '')+'plus'); return fail; }
-          let out=[a.value],q=a.pos,r; 
+          let out=[a.value],q=a.pos,r;
           while((r=e(s,q)).ok){ out.push(r.value); q=r.pos; }
           return ok(out,q);
         });
       }
-      case 'optional': { 
+      case 'optional': {
         const e=toFn(n.expr, (ctxLabel?ctxLabel+':' : '')+'optional');
         return pack((s,p)=>{
-          const r=e(s,p); 
-          return r.ok ? ok([r.value], r.pos) : ok([], p); 
-        }); 
+          const r=e(s,p);
+          return r.ok ? ok([r.value], r.pos) : ok([], p);
+        });
       }
       default: throw new Error('Unsupported node kind: '+n.kind);
     }
@@ -218,13 +218,11 @@ function switchTab(name){
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   const name = t.dataset.tab;
-  if (name === 'parsed') {
-    parseNow();
-  } else {
-    switchTab(name);
-  }
+  if (name === 'parsed') parseNow();
+  else switchTab(name);
 });
 
+/* ---- Example Grammars ---- */
 const JSON_CRLF = JSON.stringify({
   lang:"PEG",
   ast:{
@@ -322,198 +320,291 @@ const CORE_CRLF = JSON.stringify({
   }}
 }, null, 2);
 
-const ABNF_AST_ONLY = JSON.stringify(JSON.parse(`{
-  "lang": "PEG",
-  "ast": {
-    "kind": "grammar",
-    "rules": {
-      "rulelist": {"kind": "plus", "expr": {"kind": "alternative", "of": [
-        {"kind": "rule", "name": "rule"},
-        {"kind": "sequence", "of": [
-          {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-          {"kind": "rule", "name": "c-nl"}
-        ]}
-      ]}},
-      "rule": {"kind": "sequence", "of": [
-        {"kind": "rule", "name": "rulename"},
-        {"kind": "rule", "name": "defined-as"},
-        {"kind": "rule", "name": "elements"},
-        {"kind": "rule", "name": "c-nl"}
-      ]},
-      "rulename": {"kind": "sequence", "of": [
-        {"kind": "rule", "name": "ALPHA"},
-        {"kind": "star", "expr": {"kind": "alternative", "of": [
-          {"kind": "rule", "name": "ALPHA"},
-          {"kind": "rule", "name": "DIGIT"},
-          {"kind": "terminal", "value": 45}
-        ]}}
-      ]},
-      "defined-as": {"kind": "sequence", "of": [
-        {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-        {"kind": "terminal", "value": 61},
-        {"kind": "optional", "expr": {"kind": "terminal", "value": 47}},
-        {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}}
-      ]},
-      "elements": {"kind": "sequence", "of": [
-        {"kind": "rule", "name": "alternation"},
-        {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}}
-      ]},
-      "c-wsp": {"kind": "alternative", "of": [
-        {"kind": "rule", "name": "WSP"},
-        {"kind": "sequence", "of": [
-          {"kind": "rule", "name": "c-nl"},
-          {"kind": "rule", "name": "WSP"}
-        ]}
-      ]},
-      "c-nl": {"kind": "alternative", "of": [
-        {"kind": "rule", "name": "comment"},
-        {"kind": "rule", "name": "CRLF"},
-        {"kind": "rule", "name": "LF"}
-      ]},
-      "comment": {"kind": "sequence", "of": [
-        {"kind": "terminal", "value": 59},
-        {"kind": "star", "expr": {"kind": "alternative", "of": [
-          {"kind": "rule", "name": "WSP"},
-          {"kind": "rule", "name": "VCHAR"}
-        ]}},
-        {"kind": "alternative", "of": [
-          {"kind": "rule", "name": "CRLF"},
-          {"kind": "rule", "name": "LF"}
-        ]}
-      ]},
-      "alternation": {"kind": "sequence", "of": [
-        {"kind": "rule", "name": "concatenation"},
-        {"kind": "star", "expr": {"kind": "sequence", "of": [
-          {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-          {"kind": "terminal", "value": 47},
-          {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-          {"kind": "rule", "name": "concatenation"}
-        ]}}
-      ]},
-      "concatenation": {"kind": "sequence", "of": [
-        {"kind": "rule", "name": "repetition"},
-        {"kind": "star", "expr": {"kind": "sequence", "of": [
-          {"kind": "plus", "expr": {"kind": "rule", "name": "c-wsp"}},
-          {"kind": "rule", "name": "repetition"}
-        ]}}
-      ]},
-      "repetition": {"kind": "sequence", "of": [
-        {"kind": "optional", "expr": {"kind": "rule", "name": "repeat"}},
-        {"kind": "rule", "name": "element"}
-      ]},
-      "repeat": {"kind": "alternative", "of": [
-        {"kind": "sequence", "of": [
-          {"kind": "star", "expr": {"kind": "rule", "name": "DIGIT"}},
-          {"kind": "terminal", "value": 42},
-          {"kind": "star", "expr": {"kind": "rule", "name": "DIGIT"}}
-        ]},
-        {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}}
-      ]},
-      "element": {"kind": "alternative", "of": [
-        {"kind": "rule", "name": "rulename"},
-        {"kind": "rule", "name": "group"},
-        {"kind": "rule", "name": "option"},
-        {"kind": "rule", "name": "char-val"},
-        {"kind": "rule", "name": "num-val"},
-        {"kind": "rule", "name": "prose-val"}
-      ]},
-      "group": {"kind": "sequence", "of": [
-        {"kind": "terminal", "value": 40},
-        {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-        {"kind": "rule", "name": "alternation"},
-        {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-        {"kind": "terminal", "value": 41}
-      ]},
-      "option": {"kind": "sequence", "of": [
-        {"kind": "terminal", "value": 91},
-        {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-        {"kind": "rule", "name": "alternation"},
-        {"kind": "star", "expr": {"kind": "rule", "name": "c-wsp"}},
-        {"kind": "terminal", "value": 93}
-      ]},
-      "char-val": {"kind": "sequence", "of": [
-        {"kind": "rule", "name": "DQUOTE"},
-        {"kind": "star", "expr": {"kind": "alternative", "of": [
-          {"kind": "range", "from": 32, "to": 33},
-          {"kind": "range", "from": 35, "to": 126}
-        ]}},
-        {"kind": "rule", "name": "DQUOTE"}
-      ]},
-      "num-val": {"kind": "sequence", "of": [
-        {"kind": "terminal", "value": 37},
-        {"kind": "alternative", "of": [
-          {"kind": "rule", "name": "bin-val"},
-          {"kind": "rule", "name": "dec-val"},
-          {"kind": "rule", "name": "hex-val"}
-        ]}
-      ]},
-      "bin-val": {"kind": "sequence", "of": [
-        {"kind": "alternative", "of": [
-          {"kind": "terminal", "value": 98},
-          {"kind": "terminal", "value": 66}
-        ]},
-        {"kind": "plus", "expr": {"kind": "rule", "name": "BIT"}},
-        {"kind": "optional", "expr": {"kind": "alternative", "of": [
-          {"kind": "plus", "expr": {"kind": "sequence", "of": [
-            {"kind": "terminal", "value": 46},
-            {"kind": "plus", "expr": {"kind": "rule", "name": "BIT"}}
-          ]}},
-          {"kind": "sequence", "of": [
-            {"kind": "terminal", "value": 45},
-            {"kind": "plus", "expr": {"kind": "rule", "name": "BIT"}}
-          ]}
-        ]}}
-      ]},
-      "dec-val": {"kind": "sequence", "of": [
-        {"kind": "alternative", "of": [
-          {"kind": "terminal", "value": 100},
-          {"kind": "terminal", "value": 68}
-        ]},
-        {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}},
-        {"kind": "optional", "expr": {"kind": "alternative", "of": [
-          {"kind": "plus", "expr": {"kind": "sequence", "of": [
-            {"kind": "terminal", "value": 46},
-            {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}}
-          ]}},
-          {"kind": "sequence", "of": [
-            {"kind": "terminal", "value": 45},
-            {"kind": "plus", "expr": {"kind": "rule", "name": "DIGIT"}}
-          ]}
-        ]}}
-      ]},
-      "hex-val": {"kind": "sequence", "of": [
-        {"kind": "alternative", "of": [
-          {"kind": "terminal", "value": 120},
-          {"kind": "terminal", "value": 88}
-        ]},
-        {"kind": "plus", "expr": {"kind": "rule", "name": "HEXDIG"}},
-        {"kind": "optional", "expr": {"kind": "alternative", "of": [
-          {"kind": "plus", "expr": {"kind": "sequence", "of": [
-            {"kind": "terminal", "value": 46},
-            {"kind": "plus", "expr": {"kind": "rule", "name": "HEXDIG"}}
-          ]}},
-          {"kind": "sequence", "of": [
-            {"kind": "terminal", "value": 45},
-            {"kind": "plus", "expr": {"kind": "rule", "name": "HEXDIG"}}
-          ]}
-        ]}}
-      ]},
-      "prose-val": {"kind": "sequence", "of": [
-        {"kind": "terminal", "value": 60},
-        {"kind": "star", "expr": {"kind": "alternative", "of": [
-          {"kind": "range", "from": 32, "to": 61},
-          {"kind": "range", "from": 63, "to": 126}
-        ]}},
-        {"kind": "terminal", "value": 62}
-      ]}
-    }
+/* ABNF (grammar only) as a JS object (avoid JSON.parse pitfalls) */
+const ABNF_AST_ONLY_OBJ = {
+  kind: "grammar",
+  rules: {
+    rulelist: { kind: "plus", expr: { kind: "alternative", of: [
+      { kind: "rule", name: "rule" },
+      { kind: "sequence", of: [
+        { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+        { kind: "rule", name: "c-nl" }
+      ] }
+    ] } },
+
+    rule: { kind: "sequence", of: [
+      { kind: "rule", name: "rulename" },
+      { kind: "rule", name: "defined-as" },
+      { kind: "rule", name: "elements" },
+      { kind: "rule", name: "c-nl" }
+    ] },
+
+    rulename: { kind: "sequence", of: [
+      { kind: "rule", name: "ALPHA" },
+      { kind: "star", expr: { kind: "alternative", of: [
+        { kind: "rule", name: "ALPHA" },
+        { kind: "rule", name: "DIGIT" },
+        { kind: "terminal", value: 45 }
+      ] } }
+    ] },
+
+    "defined-as": { kind: "sequence", of: [
+      { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+      { kind: "terminal", value: 61 },
+      { kind: "optional", expr: { kind: "terminal", value: 47 } },
+      { kind: "star", expr: { kind: "rule", name: "c-wsp" } }
+    ] },
+
+    elements: { kind: "sequence", of: [
+      { kind: "rule", name: "alternation" },
+      { kind: "star", expr: { kind: "rule", name: "c-wsp" } }
+    ] },
+
+    "c-wsp": { kind: "alternative", of: [
+      { kind: "rule", name: "WSP" },
+      { kind: "sequence", of: [
+        { kind: "rule", name: "c-nl" },
+        { kind: "rule", name: "WSP" }
+      ] }
+    ] },
+
+    "c-nl": { kind: "alternative", of: [
+      { kind: "rule", name: "comment" },
+      { kind: "rule", name: "CRLF" },
+      { kind: "rule", name: "LF" }
+    ] },
+
+    comment: { kind: "sequence", of: [
+      { kind: "terminal", value: 59 },
+      { kind: "star", expr: { kind: "alternative", of: [
+        { kind: "rule", name: "WSP" },
+        { kind: "rule", name: "VCHAR" }
+      ] } },
+      { kind: "alternative", of: [
+        { kind: "rule", name: "CRLF" },
+        { kind: "rule", name: "LF" }
+      ] }
+    ] },
+
+    alternation: { kind: "sequence", of: [
+      { kind: "rule", name: "concatenation" },
+      { kind: "star", expr: { kind: "sequence", of: [
+        { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+        { kind: "terminal", value: 47 },
+        { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+        { kind: "rule", name: "concatenation" }
+      ] } }
+    ] },
+
+    concatenation: { kind: "sequence", of: [
+      { kind: "rule", name: "repetition" },
+      { kind: "star", expr: { kind: "sequence", of: [
+        { kind: "plus", expr: { kind: "rule", name: "c-wsp" } },
+        { kind: "rule", name: "repetition" }
+      ] } }
+    ] },
+
+    repetition: { kind: "sequence", of: [
+      { kind: "optional", expr: { kind: "rule", name: "repeat" } },
+      { kind: "rule", name: "element" }
+    ] },
+
+    repeat: { kind: "alternative", of: [
+      { kind: "sequence", of: [
+        { kind: "star", expr: { kind: "rule", name: "DIGIT" } },
+        { kind: "terminal", value: 42 },
+        { kind: "star", expr: { kind: "rule", name: "DIGIT" } }
+      ] },
+      { kind: "plus", expr: { kind: "rule", name: "DIGIT" } }
+    ] },
+
+    element: { kind: "alternative", of: [
+      { kind: "rule", name: "rulename" },
+      { kind: "rule", name: "group" },
+      { kind: "rule", name: "option" },
+      { kind: "rule", name: "char-val" },
+      { kind: "rule", name: "num-val" },
+      { kind: "rule", name: "prose-val" }
+    ] },
+
+    group: { kind: "sequence", of: [
+      { kind: "terminal", value: 40 },
+      { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+      { kind: "rule", name: "alternation" },
+      { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+      { kind: "terminal", value: 41 }
+    ] },
+
+    option: { kind: "sequence", of: [
+      { kind: "terminal", value: 91 },
+      { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+      { kind: "rule", name: "alternation" },
+      { kind: "star", expr: { kind: "rule", name: "c-wsp" } },
+      { kind: "terminal", value: 93 }
+    ] },
+
+    "char-val": { kind: "sequence", of: [
+      { kind: "rule", name: "DQUOTE" },
+      { kind: "star", expr: { kind: "alternative", of: [
+        { kind: "range", from: 32, to: 33 },
+        { kind: "range", from: 35, to: 126 }
+      ] } },
+      { kind: "rule", name: "DQUOTE" }
+    ] },
+
+    "num-val": { kind: "sequence", of: [
+      { kind: "terminal", value: 37 },
+      { kind: "alternative", of: [
+        { kind: "rule", name: "bin-val" },
+        { kind: "rule", name: "dec-val" },
+        { kind: "rule", name: "hex-val" }
+      ] }
+    ] },
+
+    "bin-val": { kind: "sequence", of: [
+      { kind: "alternative", of: [
+        { kind: "terminal", value: 98 },
+        { kind: "terminal", value: 66 }
+      ] },
+      { kind: "plus", expr: { kind: "rule", name: "BIT" } },
+      { kind: "optional", expr: { kind: "alternative", of: [
+        { kind: "plus", expr: { kind: "sequence", of: [
+          { kind: "terminal", value: 46 },
+          { kind: "plus", expr: { kind: "rule", name: "BIT" } }
+        ] } },
+        { kind: "sequence", of: [
+          { kind: "terminal", value: 45 },
+          { kind: "plus", expr: { kind: "rule", name: "BIT" } }
+        ] }
+      ] } }
+    ] },
+
+    "dec-val": { kind: "sequence", of: [
+      { kind: "alternative", of: [
+        { kind: "terminal", value: 100 },
+        { kind: "terminal", value: 68 }
+      ] },
+      { kind: "plus", expr: { kind: "rule", name: "DIGIT" } },
+      { kind: "optional", expr: { kind: "alternative", of: [
+        { kind: "plus", expr: { kind: "sequence", of: [
+          { kind: "terminal", value: 46 },
+          { kind: "plus", expr: { kind: "rule", name: "DIGIT" } }
+        ] } },
+        { kind: "sequence", of: [
+          { kind: "terminal", value: 45 },
+          { kind: "plus", expr: { kind: "rule", name: "DIGIT" } }
+        ] }
+      ] } }
+    ] },
+
+    "hex-val": { kind: "sequence", of: [
+      { kind: "alternative", of: [
+        { kind: "terminal", value: 120 },
+        { kind: "terminal", value: 88 }
+      ] },
+      { kind: "plus", expr: { kind: "rule", name: "HEXDIG" } },
+      { kind: "optional", expr: { kind: "alternative", of: [
+        { kind: "plus", expr: { kind: "sequence", of: [
+          { kind: "terminal", value: 46 },
+          { kind: "plus", expr: { kind: "rule", name: "HEXDIG" } }
+        ] } },
+        { kind: "sequence", of: [
+          { kind: "terminal", value: 45 },
+          { kind: "plus", expr: { kind: "rule", name: "HEXDIG" } }
+        ] }
+      ] } }
+    ] },
+
+    "prose-val": { kind: "sequence", of: [
+      { kind: "terminal", value: 60 },
+      { kind: "star", expr: { kind: "alternative", of: [
+        { kind: "range", from: 32, to: 61 },
+        { kind: "range", from: 63, to: 126 }
+      ] } },
+      { kind: "terminal", value: 62 }
+    ] }
   }
-}`).ast, null, 2);
+};
+
+const ABNF_AST_ONLY = JSON.stringify(ABNF_AST_ONLY_OBJ, null, 2);
 
 function mergeGrammarAsts(astA, astB){
   return { kind:"grammar", rules: Object.assign({}, astA.rules||{}, astB.rules||{}) };
 }
 
+/* YAML-min grammar as a JS object to avoid JSON string pitfalls */
+const YAML_MIN_OBJ = {
+  lang: "PEG",
+  ast: { kind: "grammar", rules: {
+    doc: { kind: "sequence", of: [
+      { kind: "rule", name: "S" },
+      { kind: "alternative", of: [
+        { kind: "rule", name: "mapping" },
+        { kind: "rule", name: "sequence" }
+      ] },
+      { kind: "rule", name: "S" }
+    ] },
+    mapping: { kind: "sequence", of: [
+      { kind: "rule", name: "pair" },
+      { kind: "star", expr: { kind: "sequence", of: [
+        { kind: "rule", name: "NEWLINE" },
+        { kind: "rule", name: "pair" }
+      ] } }
+    ] },
+    pair: { kind: "sequence", of: [
+      { kind: "rule", name: "KEY" },
+      { kind: "rule", name: "S" },
+      { kind: "terminal", value: 58 },
+      { kind: "rule", name: "S" },
+      { kind: "rule", name: "VALUE" }
+    ] },
+    sequence: { kind: "sequence", of: [
+      { kind: "rule", name: "item" },
+      { kind: "star", expr: { kind: "sequence", of: [
+        { kind: "rule", name: "NEWLINE" },
+        { kind: "rule", name: "item" }
+      ] } }
+    ] },
+    item: { kind: "sequence", of: [
+      { kind: "terminal", value: 45 },
+      { kind: "rule", name: "S" },
+      { kind: "rule", name: "VALUE" }
+    ] },
+    KEY: { kind: "plus", expr: { kind: "rule", name: "BARE" } },
+    VALUE: { kind: "alternative", of: [
+      { kind: "plus", expr: { kind: "rule", name: "BARE" } },
+      { kind: "rule", name: "NUMBER" },
+      { kind: "rule", name: "SQSTR" },
+      { kind: "rule", name: "DQSTR" }
+    ] },
+    BARE: { kind: "sequence", of: [
+      { kind: "negation", next: { kind: "alternative", of: [
+        { kind: "rule", name: "NEWLINE" },
+        { kind: "terminal", value: 32 },
+        { kind: "terminal", value: 58 }
+      ] } },
+      { kind: "range", from: 33, to: 126 }
+    ] },
+    NUMBER: { kind: "plus", expr: { kind: "range", from: 48, to: 57 } },
+    SQSTR: { kind: "sequence", of: [
+      { kind: "terminal", value: 39 },
+      { kind: "star", expr: { kind: "range", from: 32, to: 126 } },
+      { kind: "terminal", value: 39 }
+    ] },
+    DQSTR: { kind: "sequence", of: [
+      { kind: "terminal", value: 34 },
+      { kind: "star", expr: { kind: "range", from: 32, to: 126 } },
+      { kind: "terminal", value: 34 }
+    ] },
+    S: { kind: "star", expr: { kind: "terminal", value: 32 } },
+    NEWLINE: { kind: "alternative", of: [
+      { kind: "terminal", value: 10 },
+      { kind: "sequence", of: [ { kind: "terminal", value: 13 }, { kind: "terminal", value: 10 } ] }
+    ] }
+  } }
+};
+
+/* Example registry */
 const EXAMPLES = {
   "JSON.peg": {
     grammar: () => JSON_CRLF,
@@ -562,8 +653,7 @@ prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
     grammar: () => CORE_CRLF,
     input: () => "A",
     normalizeParsed(v){ return typeof v==='number'? v : v; }
-  }
-  ,
+  },
   "python-min.peg": {
     grammar: () => `{
   "lang": "PEG",
@@ -717,170 +807,174 @@ prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
   "ast": {
     "kind": "grammar",
     "rules": {
-      "Regex": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "rule", "name": "Sequence" },
-          { "kind": "star", "expr": { "kind": "sequence", "of": [
-            { "kind": "terminal", "value": 124 },
-            { "kind": "rule", "name": "Sequence" }
-          ]}}
-        ]
-      },
-      "Sequence": {
-        "kind": "star",
-        "expr": { "kind": "rule", "name": "Piece" }
-      },
-      "Piece": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "rule", "name": "Atom" },
-          { "kind": "optional", "expr": { "kind": "rule", "name": "Quant" } }
-        ]
-      },
-      "Quant": {
-        "kind": "alternative",
-        "of": [
-          { "kind": "terminal", "value": 42 },  
-          { "kind": "terminal", "value": 43 },  
-          { "kind": "terminal", "value": 63 }   
-        ]
-      },
-      "Atom": {
-        "kind": "alternative",
-        "of": [
-          { "kind": "rule", "name": "Group" },
-          { "kind": "rule", "name": "CharClass" },
-          { "kind": "rule", "name": "Dot" },
-          { "kind": "rule", "name": "Escaped" },
-          { "kind": "rule", "name": "LITERAL" }
-        ]
-      },
-      "Group": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "terminal", "value": 40 },   
-          { "kind": "rule", "name": "Regex" },
-          { "kind": "terminal", "value": 41 }    
-        ]
-      },
-      "Dot": { "kind": "terminal", "value": 46 },
-      "Escaped": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "terminal", "value": 92 },   
-          { "kind": "rule", "name": "ANY" }
-        ]
-      },
-      "LITERAL": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "negation", "next": { "kind": "alternative", "of": [
-            { "kind": "terminal", "value": 40 },  
-            { "kind": "terminal", "value": 41 },  
-            { "kind": "terminal", "value": 91 },  
-            { "kind": "terminal", "value": 93 },  
-            { "kind": "terminal", "value": 124 }, 
-            { "kind": "terminal", "value": 42 },  
-            { "kind": "terminal", "value": 43 },  
-            { "kind": "terminal", "value": 63 },  
-            { "kind": "terminal", "value": 46 },  
-            { "kind": "terminal", "value": 92 }   
-          ]}},
-          { "kind": "rule", "name": "ANY" }
-        ]
-      },
-      "CharClass": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "terminal", "value": 91 },    
-          { "kind": "optional", "expr": { "kind": "terminal", "value": 94 } }, 
-          { "kind": "plus", "expr": { "kind": "rule", "name": "ClassItem" } },
-          { "kind": "terminal", "value": 93 }     
-        ]
-      },
-      "ClassItem": {
-        "kind": "alternative",
-        "of": [
-          { "kind": "rule", "name": "Range" },
-          { "kind": "rule", "name": "ClassChar" }
-        ]
-      },
-      "Range": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "alternative", "of": [
-            { "kind": "rule", "name": "EscIn" },
-            { "kind": "rule", "name": "BaseChar" }
-          ]},
-          { "kind": "terminal", "value": 45 },     
-          { "kind": "alternative", "of": [
-            { "kind": "rule", "name": "EscIn" },
-            { "kind": "rule", "name": "BaseChar" }
-          ]}
-        ]
-      },
-      "ClassChar": {
-        "kind": "alternative",
-        "of": [
-          { "kind": "rule", "name": "EscIn" },
-          { "kind": "rule", "name": "BaseChar" },
-          { "kind": "terminal", "value": 45 }      
-        ]
-      },
-      "EscIn": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "terminal", "value": 92 },     
-          { "kind": "rule", "name": "ANY" }
-        ]
-      },
-      "BaseChar": {
-        "kind": "sequence",
-        "of": [
-          { "kind": "negation", "next": { "kind": "alternative", "of": [
-            { "kind": "terminal", "value": 93 },   
-            { "kind": "terminal", "value": 45 }    
-          ]}},
-          { "kind": "rule", "name": "ANY" }
-        ]
-      },
-      "ANY": { "kind": "range", "from": 0, "to": 1114111 }
+      "Regex": {"kind":"sequence","of":[
+        { "kind":"rule","name":"Sequence" },
+        { "kind":"star","expr":{"kind":"sequence","of":[
+          { "kind":"terminal","value":124 },
+          { "kind":"rule","name":"Sequence" }
+        ]}}
+      ]},
+      "Sequence": { "kind":"star","expr": { "kind":"rule","name":"Piece" } },
+      "Piece": { "kind":"sequence","of":[
+        { "kind":"rule","name":"Atom" },
+        { "kind":"optional","expr": { "kind":"rule","name":"Quant" } }
+      ]},
+      "Quant": { "kind":"alternative","of":[
+        { "kind":"terminal","value":42 },
+        { "kind":"terminal","value":43 },
+        { "kind":"terminal","value":63 }
+      ]},
+      "Atom": { "kind":"alternative","of":[
+        { "kind":"rule","name":"Group" },
+        { "kind":"rule","name":"CharClass" },
+        { "kind":"rule","name":"Dot" },
+        { "kind":"rule","name":"Escaped" },
+        { "kind":"rule","name":"LITERAL" }
+      ]},
+      "Group": { "kind":"sequence","of":[
+        { "kind":"terminal","value":40 },
+        { "kind":"rule","name":"Regex" },
+        { "kind":"terminal","value":41 }
+      ]},
+      "Dot": { "kind":"terminal","value":46 },
+      "Escaped": { "kind":"sequence","of":[
+        { "kind":"terminal","value":92 },
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "LITERAL": { "kind":"sequence","of":[
+        { "kind":"negation","next":{"kind":"alternative","of":[
+          { "kind":"terminal","value":40 },{ "kind":"terminal","value":41 },
+          { "kind":"terminal","value":91 },{ "kind":"terminal","value":93 },
+          { "kind":"terminal","value":124},{ "kind":"terminal","value":42 },
+          { "kind":"terminal","value":43 },{ "kind":"terminal","value":63 },
+          { "kind":"terminal","value":46 },{ "kind":"terminal","value":92 }
+        ]}},
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "CharClass": { "kind":"sequence","of":[
+        { "kind":"terminal","value":91 },
+        { "kind":"optional","expr":{ "kind":"terminal","value":94 } },
+        { "kind":"plus","expr":{ "kind":"rule","name":"ClassItem" } },
+        { "kind":"terminal","value":93 }
+      ]},
+      "ClassItem": { "kind":"alternative","of":[
+        { "kind":"rule","name":"Range" },
+        { "kind":"rule","name":"ClassChar" }
+      ]},
+      "Range": { "kind":"sequence","of":[
+        { "kind":"alternative","of":[
+          { "kind":"rule","name":"EscIn" },{ "kind":"rule","name":"BaseChar" }
+        ]},
+        { "kind":"terminal","value":45 },
+        { "kind":"alternative","of":[
+          { "kind":"rule","name":"EscIn" },{ "kind":"rule","name":"BaseChar" }
+        ]}
+      ]},
+      "ClassChar": { "kind":"alternative","of":[
+        { "kind":"rule","name":"EscIn" },
+        { "kind":"rule","name":"BaseChar" },
+        { "kind":"terminal","value":45 }
+      ]},
+      "EscIn": { "kind":"sequence","of":[
+        { "kind":"terminal","value":92 },
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "BaseChar": { "kind":"sequence","of":[
+        { "kind":"negation","next":{"kind":"alternative","of":[
+          { "kind":"terminal","value":93 },
+          { "kind":"terminal","value":45 }
+        ]}},
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "ANY": { "kind":"range","from":0,"to":1114111 }
     }
   }
 }`,
     input: () => `a(b|c)*\\d+\\.[a-zA-Z_][a-z0-9_]*`,
     normalizeParsed(v){ return v; }
+  },
+  "markdown-min.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#markdown",
+    grammar: () => `{
+  "lang": "PEG",
+  "ast": {"kind": "grammar", "rules": {
+    "doc": { "kind": "sequence", "of": [
+      {"kind":"rule","name":"line"},
+      {"kind":"star","expr": {"kind":"sequence","of":[
+        {"kind":"rule","name":"NEWLINE"},
+        {"kind":"rule","name":"line"}
+      ]}},
+      {"kind":"optional","expr": {"kind":"rule","name":"NEWLINE"}}
+    ]},
+    "line": {"kind":"alternative","of": [
+      {"kind":"rule","name":"heading"},
+      {"kind":"rule","name":"para"}
+    ]},
+    "heading": {"kind":"sequence","of": [
+      {"kind":"plus","expr": {"kind":"terminal","value":35}},
+      {"kind":"optional","expr": {"kind":"terminal","value":32}},
+      {"kind":"plus","expr": {"kind":"rule","name":"TEXTCHAR"}}
+    ]},
+    "para": {"kind":"plus","expr": {"kind":"rule","name":"TEXTCHAR"}},
+    "TEXTCHAR": {"kind":"sequence","of": [
+      {"kind":"negation","next": {"kind":"rule","name":"NEWLINE"}},
+      {"kind":"range","from":0,"to":1114111}
+    ]},
+    "NEWLINE": {"kind":"alternative","of":[
+      {"kind":"terminal","value":10},
+      {"kind":"sequence","of":[{"kind":"terminal","value":13},{"kind":"terminal","value":10}]}
+    ]}
+  }}
+`,
+    input: () => `# Title\nSome text line\n## Sub\nMore text\n`,
+    normalizeParsed(v){ return v; }
+  },
+  "yaml-min.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#yaml",
+    grammar: () => JSON.stringify(YAML_MIN_OBJ, null, 2),
+    input: () => `key: value\nanswer: 42\nlist\n- one\n- two\n`,
+    normalizeParsed(v){ return v; }
   }
 };
 
 const sel = document.getElementById('examples');
+const sourceLink = document.getElementById('exampleSource');
+
 for (const k of Object.keys(EXAMPLES)) {
   const o=document.createElement('option'); o.value=k; o.textContent=k; sel.appendChild(o);
 }
+
 function loadExample(name){
   const ex = EXAMPLES[name];
-  // Update grammar and input for the selected example
+
+  // Toggle Source link
+  if (ex && ex.source) {
+    sourceLink.href = ex.source;
+    sourceLink.style.display = 'inline-block';
+  } else {
+    sourceLink.removeAttribute('href');
+    sourceLink.style.display = 'none';
+  }
+
+  // Update grammar and input
   const g = ex.grammar();
   const i = ex.input();
   document.getElementById('taGrammar').value = g;
   document.getElementById('taInput').value = i;
 
-  // Clear previous parse outputs so the UI reflects the switch immediately
+  // Clear previous parse outputs
   document.getElementById('status').innerHTML = '';
   document.getElementById('highlight').innerHTML = '';
   document.getElementById('tree').innerHTML = '';
   document.getElementById('raw').textContent = '';
   document.getElementById('trace').textContent = '';
-  // Initialize right column comparison panes
   document.getElementById('serializedText').textContent = '';
 
-  // Return to Input tab after switching examples
+  // Stay on Input tab
   switchTab('input');
 }
 sel.onchange = ()=>loadExample(sel.value);
 sel.value = "JSON.peg"; sel.onchange();
-
 
 function parseNow(){
   const grammarTxt = document.getElementById('taGrammar').value;
@@ -890,7 +984,20 @@ function parseNow(){
     ast = (root.lang==='PEG' && root.ast) ? root.ast : root;
   } catch (e) {
     switchTab('parsed');
-    document.getElementById('status').innerHTML = '<span class="status fail">Bad Grammar JSON</span> <span class="chip">'+e.message+'</span>';
+    // Extra debug to pinpoint offending char
+    const m = /position (\d+)/.exec(e.message);
+    let snippet = '';
+    if (m) {
+      const pos = parseInt(m[1],10);
+      const start = Math.max(0, pos - 60);
+      const end = Math.min(grammarTxt.length, pos + 60);
+      const before = grammarTxt.slice(start, pos);
+      const offending = grammarTxt.slice(pos, pos+1);
+      const after = grammarTxt.slice(pos+1, end);
+      snippet = `<pre class="mono">…${safe(before)}<span style="background:#fde68a">${safe(offending)||'∅'}</span>${safe(after)}…</pre>`;
+    }
+    document.getElementById('status').innerHTML =
+      '<span class="status fail">Bad Grammar JSON</span> <span class="chip">'+safe(e.message)+'</span>' + snippet;
     return;
   }
 
@@ -898,7 +1005,8 @@ function parseNow(){
   try { comp = compileCRLF(ast); }
   catch(e){
     switchTab('parsed');
-    document.getElementById('status').innerHTML = '<span class="status fail">Compile error</span> <span class="chip">'+e.message+'</span>';
+    document.getElementById('status').innerHTML =
+      '<span class="status fail">Compile error</span> <span class="chip">'+safe(e.message)+'</span>';
     return;
   }
 
@@ -919,14 +1027,12 @@ function parseNow(){
   document.getElementById('raw').textContent = JSON.stringify(res, null, 2);
   const tr = res.farthest ? `farthest pos: ${res.farthest.pos}\nline: ${res.farthest.line}, col: ${res.farthest.col}\ncontext: ${res.farthest.ctx}` : 'n/a';
   document.getElementById('trace').textContent = tr;
-  // Update comparison panes
+
   const serialized = (typeof normalized === 'string' || typeof normalized === 'number')
     ? String(normalized)
     : JSON.stringify(normalized, null, 2);
   document.getElementById('serializedText').textContent = serialized;
 }
-
-
 </script>
 </body>
 </html>
