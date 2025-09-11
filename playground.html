@@ -1145,12 +1145,9 @@ pickerInput.addEventListener('input', ()=>{
   filterMenu(pickerInput.value);
 });
 pickerInput.addEventListener('focus', ()=>{
+  pickerInput.value = ''; // clear input value on focus
   menuEl.hidden = false;
-  if ((pickerInput.value||'').trim()==='') {
-    renderMenu(EXAMPLE_LIST); // show all examples on focus if query empty
-  } else {
-    filterMenu(pickerInput.value);
-  }
+  renderMenu(EXAMPLE_LIST); // always show all examples when focused
 });
 document.addEventListener('click', (e)=>{
   const picker = document.querySelector('.picker');
