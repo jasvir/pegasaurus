@@ -15,8 +15,7 @@
   @media (max-width:900px){.split{grid-template-columns:1fr}}
   header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   h1{font-size:16px;margin:0;color:#111827}
-  .btn, select{background:#f3f4f6;border:1px solid var(--line);color:#111827;padding:6px 12px;border-radius:10px;cursor:pointer}
-  .btn:hover{filter:brightness(1.05)}
+  .btn, input[type="text"]{background:#f3f4f6;border:1px solid var(--line);color:#111827;padding:6px 12px;border-radius:10px}
   .tabs{display:flex;gap:.5rem;border-bottom:1px solid var(--line)}
   .tab{appearance:none;background:transparent;border:none;border-bottom:2px solid transparent;padding:8px 12px;margin:0;cursor:pointer;color:#6b7280;font-weight:600}
   .tab:hover{color:#374151}
@@ -25,7 +24,6 @@
   .pane.active{display:block}
   textarea, pre{width:100%;height:60vh;resize:vertical;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink);overflow:auto;white-space:pre-wrap;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
-  .chip{padding:2px 6px;border-radius:999px;background:#f3f4f6;border:1px solid var(--line)}
   .status.ok{color:var(--ok);font-weight:700}
   .status.fail{color:var(--fail);font-weight:700}
   .hl{white-space:pre-wrap}
@@ -35,6 +33,23 @@
   details summary{cursor:pointer}
   .logo{display:flex;align-items:center;gap:10px;text-decoration:none}
   .logo img{width:28px;height:28px;border-radius:6px}
+  /* Pretty searchable picker */
+  .picker{position:relative;min-width:360px}
+  .picker .chev{position:absolute;top:50%;right:8px;transform:translateY(-50%);border:none;background:transparent;padding:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:6px}
+  .picker .chev:hover{background:#e5e7eb}
+  .picker .chev svg{width:16px;height:16px;stroke:#6b7280}
+  .picker input#exampleSearch{padding-right:32px}
+  #exampleSearch{width:100%}
+  .menu{position:absolute;top:110%;left:0;right:0;max-height:320px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.08);z-index:10}
+  .menu-group{padding:6px 10px;border-top:1px solid var(--line)}
+  .menu-group:first-child{border-top:none}
+  .menu-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:6px 8px}
+  .menu-item{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;cursor:pointer}
+  .menu-item:hover{background:#f8fafc}
+  .menu-item .meta{flex:1}
+  .menu-item .meta .name{font-weight:600}
+  .menu-item .meta .desc{font-size:12px;color:var(--mut)}
+  .menu-item .src{font-size:12px;color:#2563eb;text-decoration:none;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -44,8 +59,15 @@
       <img src="docs/logo.png" alt="Pegasaurus"/>
       <h1>Pegasaurus — PEG Playground</h1>
     </a>
-    <select id="examples"></select>
-    <a id="exampleSource" class="btn" style="text-decoration:none; display:none;" target="_blank" rel="noopener">Source</a>
+    <div class="picker">
+      <input id="exampleSearch" type="text" class="btn" placeholder="Search examples… (name, key, desc, link)" autocomplete="off" />
+      <button id="exampleChevron" class="chev" aria-label="Show examples" title="Show examples">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2">
+          <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </button>
+      <div id="exampleMenu" class="menu" hidden></div>
+    </div>
   </header>
 
   <div class="tabs">
@@ -85,7 +107,7 @@
 </div>
 
 <script>
-/* ---- PEG runtime for CRLF AST ---- */
+/* ---------------- PEG runtime for CRLF AST ---------------- */
 function compileCRLF(ast){
   const rules = {};
   const trace = { farPos: 0, farCtx: '(start)' };
@@ -222,7 +244,8 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   else switchTab(name);
 });
 
-/* ---- Example Grammars ---- */
+/* ---------------- Example Grammars ---------------- */
+// JSON (full) as CRLF PEG
 const JSON_CRLF = JSON.stringify({
   lang:"PEG",
   ast:{
@@ -290,6 +313,7 @@ const JSON_CRLF = JSON.stringify({
   }
 }, null, 2);
 
+// Core rules (RFC 5234) as CRLF PEG
 const CORE_CRLF = JSON.stringify({
   lang:"PEG",
   ast:{kind:"grammar",rules:{
@@ -320,7 +344,7 @@ const CORE_CRLF = JSON.stringify({
   }}
 }, null, 2);
 
-/* ABNF (grammar only) as a JS object (avoid JSON.parse pitfalls) */
+/* ABNF meta-grammar (rules only) as JS object (avoid JSON.parse pitfalls) */
 const ABNF_AST_ONLY_OBJ = {
   kind: "grammar",
   rules: {
@@ -604,18 +628,56 @@ const YAML_MIN_OBJ = {
   } }
 };
 
-/* Example registry */
+/* Markdown-min grammar as a JS object to avoid JSON string pitfalls */
+const MARKDOWN_MIN_OBJ = {
+  lang: "PEG",
+  ast: { kind: "grammar", rules: {
+    doc: { kind: "sequence", of: [
+      { kind: "rule", name: "line" },
+      { kind: "star", expr: { kind: "sequence", of: [
+        { kind: "rule", name: "NEWLINE" },
+        { kind: "rule", name: "line" }
+      ] } },
+      { kind: "optional", expr: { kind: "rule", name: "NEWLINE" } }
+    ] },
+    line: { kind: "alternative", of: [
+      { kind: "rule", name: "heading" },
+      { kind: "rule", name: "para" }
+    ] },
+    heading: { kind: "sequence", of: [
+      { kind: "plus", expr: { kind: "terminal", value: 35 } },
+      { kind: "optional", expr: { kind: "terminal", value: 32 } },
+      { kind: "plus", expr: { kind: "rule", name: "TEXTCHAR" } }
+    ] },
+    para: { kind: "plus", expr: { kind: "rule", name: "TEXTCHAR" } },
+    TEXTCHAR: { kind: "sequence", of: [
+      { kind: "negation", next: { kind: "rule", name: "NEWLINE" } },
+      { kind: "range", from: 0, to: 1114111 }
+    ] },
+    NEWLINE: { kind: "alternative", of: [
+      { kind: "terminal", value: 10 },
+      { kind: "sequence", of: [
+        { kind: "terminal", value: 13 },
+        { kind: "terminal", value: 10 }
+      ] }
+    ] }
+  } }
+};
+
+/* -------- Example registry (keyed) -------- */
 const EXAMPLES = {
   "JSON.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#json",
     grammar: () => JSON_CRLF,
     input: () => JSON_CRLF,
     normalizeParsed(v){ return Array.isArray(v)&&v.length===3 ? v[1] : v; }
   },
   "ABNF.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#abnf",
     grammar: () => {
-      const abnfAst = JSON.parse(ABNF_AST_ONLY);
-      const coreObj = JSON.parse(CORE_CRLF);
-      const merged = mergeGrammarAsts(abnfAst, coreObj.ast);
+      const abnfAst = ABNF_AST_ONLY_OBJ;                          // rules only
+      const coreObj = JSON.parse(CORE_CRLF).ast;                  // terminals & helpers
+      const merged = mergeGrammarAsts(abnfAst, coreObj);
       return JSON.stringify({lang:"PEG", ast: merged}, null, 2);
     },
     input: () => {
@@ -650,11 +712,127 @@ prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
     normalizeParsed(v){ return v; }
   },
   "core.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#core",
     grammar: () => CORE_CRLF,
     input: () => "A",
     normalizeParsed(v){ return typeof v==='number'? v : v; }
   },
+  "regex.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#regex",
+    grammar: () => `{
+  "lang": "PEG",
+  "ast": {
+    "kind": "grammar",
+    "rules": {
+      "Regex": {"kind":"sequence","of":[
+        { "kind":"rule","name":"Sequence" },
+        { "kind":"star","expr":{"kind":"sequence","of":[
+          { "kind":"terminal","value":124 },
+          { "kind":"rule","name":"Sequence" }
+        ]}}
+      ]},
+      "Sequence": { "kind":"star","expr": { "kind":"rule","name":"Piece" } },
+      "Piece": { "kind":"sequence","of":[
+        { "kind":"rule","name":"Atom" },
+        { "kind":"optional","expr": { "kind":"rule","name":"Quant" } }
+      ]},
+      "Quant": { "kind":"alternative","of":[
+        { "kind":"terminal","value":42 },
+        { "kind":"terminal","value":43 },
+        { "kind":"terminal","value":63 }
+      ]},
+      "Atom": { "kind":"alternative","of":[
+        { "kind":"rule","name":"Group" },
+        { "kind":"rule","name":"CharClass" },
+        { "kind":"rule","name":"Dot" },
+        { "kind":"rule","name":"Escaped" },
+        { "kind":"rule","name":"LITERAL" }
+      ]},
+      "Group": { "kind":"sequence","of":[
+        { "kind":"terminal","value":40 },
+        { "kind":"rule","name":"Regex" },
+        { "kind":"terminal","value":41 }
+      ]},
+      "Dot": { "kind":"terminal","value":46 },
+      "Escaped": { "kind":"sequence","of":[
+        { "kind":"terminal","value":92 },
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "LITERAL": { "kind":"sequence","of":[
+        { "kind":"negation","next":{"kind":"alternative","of":[
+          { "kind":"terminal","value":40 },{ "kind":"terminal","value":41 },
+          { "kind":"terminal","value":91 },{ "kind":"terminal","value":93 },
+          { "kind":"terminal","value":124},{ "kind":"terminal","value":42 },
+          { "kind":"terminal","value":43 },{ "kind":"terminal","value":63 },
+          { "kind":"terminal","value":46 },{ "kind":"terminal","value":92 }
+        ]}},
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "CharClass": { "kind":"sequence","of":[
+        { "kind":"terminal","value":91 },
+        { "kind":"optional","expr":{ "kind":"terminal","value":94 } },
+        { "kind":"plus","expr":{ "kind":"rule","name":"ClassItem" } },
+        { "kind":"terminal","value":93 }
+      ]},
+      "ClassItem": { "kind":"alternative","of":[
+        { "kind":"rule","name":"Range" },
+        { "kind":"rule","name":"ClassChar" }
+      ]},
+      "Range": { "kind":"sequence","of":[
+        { "kind":"alternative","of":[
+          { "kind":"rule","name":"EscIn" },{ "kind":"rule","name":"BaseChar" }
+        ]},
+        { "kind":"terminal","value":45 },
+        { "kind":"alternative","of":[
+          { "kind":"rule","name":"EscIn" },{ "kind":"rule","name":"BaseChar" }
+        ]}
+      ]},
+      "ClassChar": { "kind":"alternative","of":[
+        { "kind":"rule","name":"EscIn" },
+        { "kind":"rule","name":"BaseChar" },
+        { "kind":"terminal","value":45 }
+      ]},
+      "EscIn": { "kind":"sequence","of":[
+        { "kind":"terminal","value":92 },
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "BaseChar": { "kind":"sequence","of":[
+        { "kind":"negation","next":{"kind":"alternative","of":[
+          { "kind":"terminal","value":93 },
+          { "kind":"terminal","value":45 }
+        ]}},
+        { "kind":"rule","name":"ANY" }
+      ]},
+      "ANY": { "kind":"range","from":0,"to":1114111 }
+    }
+  }
+}`,
+    input: () => `a(b|c)*\\d+\\.[a-zA-Z_][a-z0-9_]*`,
+    normalizeParsed(v){ return v; }
+  },
+  "yaml-min.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#yaml",
+    grammar: () => JSON.stringify(YAML_MIN_OBJ, null, 2),
+    input: () => `key: value
+answer: 42
+list
+- one
+- two
+`,
+    normalizeParsed(v){ return v; }
+  },
+  "markdown-min.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#markdown",
+    grammar: () => JSON.stringify(MARKDOWN_MIN_OBJ, null, 2),
+    input: () => `# Title
+Some text line
+## Sub
+More text
+`,
+    normalizeParsed(v){ return v; }
+  },
   "python-min.peg": {
+    source: "https://jasvir.github.io/pegasaurus/parsers.html#python",
     grammar: () => `{
   "lang": "PEG",
   "ast": {
@@ -798,171 +976,86 @@ prose-val      =  "<" *(%x20-3D / %x3F-7E) ">"`;
     }
   }
 }`,
-    input: () => `a = 1 + 2\nb = a * (3 + 4)\nmessage = "hello" + " world"\n`,
-    normalizeParsed(v){ return v; }
-  },
-  "regex.peg": {
-    grammar: () => `{
-  "lang": "PEG",
-  "ast": {
-    "kind": "grammar",
-    "rules": {
-      "Regex": {"kind":"sequence","of":[
-        { "kind":"rule","name":"Sequence" },
-        { "kind":"star","expr":{"kind":"sequence","of":[
-          { "kind":"terminal","value":124 },
-          { "kind":"rule","name":"Sequence" }
-        ]}}
-      ]},
-      "Sequence": { "kind":"star","expr": { "kind":"rule","name":"Piece" } },
-      "Piece": { "kind":"sequence","of":[
-        { "kind":"rule","name":"Atom" },
-        { "kind":"optional","expr": { "kind":"rule","name":"Quant" } }
-      ]},
-      "Quant": { "kind":"alternative","of":[
-        { "kind":"terminal","value":42 },
-        { "kind":"terminal","value":43 },
-        { "kind":"terminal","value":63 }
-      ]},
-      "Atom": { "kind":"alternative","of":[
-        { "kind":"rule","name":"Group" },
-        { "kind":"rule","name":"CharClass" },
-        { "kind":"rule","name":"Dot" },
-        { "kind":"rule","name":"Escaped" },
-        { "kind":"rule","name":"LITERAL" }
-      ]},
-      "Group": { "kind":"sequence","of":[
-        { "kind":"terminal","value":40 },
-        { "kind":"rule","name":"Regex" },
-        { "kind":"terminal","value":41 }
-      ]},
-      "Dot": { "kind":"terminal","value":46 },
-      "Escaped": { "kind":"sequence","of":[
-        { "kind":"terminal","value":92 },
-        { "kind":"rule","name":"ANY" }
-      ]},
-      "LITERAL": { "kind":"sequence","of":[
-        { "kind":"negation","next":{"kind":"alternative","of":[
-          { "kind":"terminal","value":40 },{ "kind":"terminal","value":41 },
-          { "kind":"terminal","value":91 },{ "kind":"terminal","value":93 },
-          { "kind":"terminal","value":124},{ "kind":"terminal","value":42 },
-          { "kind":"terminal","value":43 },{ "kind":"terminal","value":63 },
-          { "kind":"terminal","value":46 },{ "kind":"terminal","value":92 }
-        ]}},
-        { "kind":"rule","name":"ANY" }
-      ]},
-      "CharClass": { "kind":"sequence","of":[
-        { "kind":"terminal","value":91 },
-        { "kind":"optional","expr":{ "kind":"terminal","value":94 } },
-        { "kind":"plus","expr":{ "kind":"rule","name":"ClassItem" } },
-        { "kind":"terminal","value":93 }
-      ]},
-      "ClassItem": { "kind":"alternative","of":[
-        { "kind":"rule","name":"Range" },
-        { "kind":"rule","name":"ClassChar" }
-      ]},
-      "Range": { "kind":"sequence","of":[
-        { "kind":"alternative","of":[
-          { "kind":"rule","name":"EscIn" },{ "kind":"rule","name":"BaseChar" }
-        ]},
-        { "kind":"terminal","value":45 },
-        { "kind":"alternative","of":[
-          { "kind":"rule","name":"EscIn" },{ "kind":"rule","name":"BaseChar" }
-        ]}
-      ]},
-      "ClassChar": { "kind":"alternative","of":[
-        { "kind":"rule","name":"EscIn" },
-        { "kind":"rule","name":"BaseChar" },
-        { "kind":"terminal","value":45 }
-      ]},
-      "EscIn": { "kind":"sequence","of":[
-        { "kind":"terminal","value":92 },
-        { "kind":"rule","name":"ANY" }
-      ]},
-      "BaseChar": { "kind":"sequence","of":[
-        { "kind":"negation","next":{"kind":"alternative","of":[
-          { "kind":"terminal","value":93 },
-          { "kind":"terminal","value":45 }
-        ]}},
-        { "kind":"rule","name":"ANY" }
-      ]},
-      "ANY": { "kind":"range","from":0,"to":1114111 }
-    }
-  }
-}`,
-    input: () => `a(b|c)*\\d+\\.[a-zA-Z_][a-z0-9_]*`,
-    normalizeParsed(v){ return v; }
-  },
-  "markdown-min.peg": {
-    source: "https://jasvir.github.io/pegasaurus/parsers.html#markdown",
-    grammar: () => `{
-  "lang": "PEG",
-  "ast": {"kind": "grammar", "rules": {
-    "doc": { "kind": "sequence", "of": [
-      {"kind":"rule","name":"line"},
-      {"kind":"star","expr": {"kind":"sequence","of":[
-        {"kind":"rule","name":"NEWLINE"},
-        {"kind":"rule","name":"line"}
-      ]}},
-      {"kind":"optional","expr": {"kind":"rule","name":"NEWLINE"}}
-    ]},
-    "line": {"kind":"alternative","of": [
-      {"kind":"rule","name":"heading"},
-      {"kind":"rule","name":"para"}
-    ]},
-    "heading": {"kind":"sequence","of": [
-      {"kind":"plus","expr": {"kind":"terminal","value":35}},
-      {"kind":"optional","expr": {"kind":"terminal","value":32}},
-      {"kind":"plus","expr": {"kind":"rule","name":"TEXTCHAR"}}
-    ]},
-    "para": {"kind":"plus","expr": {"kind":"rule","name":"TEXTCHAR"}},
-    "TEXTCHAR": {"kind":"sequence","of": [
-      {"kind":"negation","next": {"kind":"rule","name":"NEWLINE"}},
-      {"kind":"range","from":0,"to":1114111}
-    ]},
-    "NEWLINE": {"kind":"alternative","of":[
-      {"kind":"terminal","value":10},
-      {"kind":"sequence","of":[{"kind":"terminal","value":13},{"kind":"terminal","value":10}]}
-    ]}
-  }}
+    input: () => `a = 1 + 2
+b = a * (3 + 4)
+message = "hello" + " world"
 `,
-    input: () => `# Title\nSome text line\n## Sub\nMore text\n`,
-    normalizeParsed(v){ return v; }
-  },
-  "yaml-min.peg": {
-    source: "https://jasvir.github.io/pegasaurus/parsers.html#yaml",
-    grammar: () => JSON.stringify(YAML_MIN_OBJ, null, 2),
-    input: () => `key: value\nanswer: 42\nlist\n- one\n- two\n`,
     normalizeParsed(v){ return v; }
   }
 };
 
-const sel = document.getElementById('examples');
-const sourceLink = document.getElementById('exampleSource');
+/* -------------- Pretty, searchable picker -------------- */
+const EXAMPLE_LIST = [
+  { key:"core.peg",        name:"Core rules (ABNF Core)",  desc:"RFC 5234 core terminals (DIGIT, ALPHA, etc.)",        source:"https://jasvir.github.io/pegasaurus/parsers.html#core",      group:"Core" },
+  { key:"ABNF.peg",        name:"ABNF (meta-grammar)",     desc:"ABNF syntax expressed as PEG over Core rules",        source:"https://jasvir.github.io/pegasaurus/parsers.html#abnf",     group:"Core" },
+  { key:"JSON.peg",        name:"JSON (RFC 8259)",         desc:"JSON grammar in CRLF/PEG form",                       source:"https://jasvir.github.io/pegasaurus/parsers.html#json",     group:"Core" },
 
-for (const k of Object.keys(EXAMPLES)) {
-  const o=document.createElement('option'); o.value=k; o.textContent=k; sel.appendChild(o);
+  { key:"regex.peg",       name:"Regex (toy)",             desc:"Simplified regular-expression grammar (groups, classes)", source:"https://jasvir.github.io/pegasaurus/parsers.html#regex",   group:"Small" },
+  { key:"yaml-min.peg",    name:"YAML (mini)",             desc:"Tiny YAML subset: mappings, sequences, scalars",      source:"https://jasvir.github.io/pegasaurus/parsers.html#yaml",     group:"Small" },
+  { key:"markdown-min.peg",name:"Markdown (mini)",         desc:"Very small Markdown subset: headings, paragraphs",     source:"https://jasvir.github.io/pegasaurus/parsers.html#markdown", group:"Small" },
+
+  { key:"python-min.peg",  name:"Python (mini)",           desc:"Tiny expression & assignment subset",                 source:"https://jasvir.github.io/pegasaurus/parsers.html#python",   group:"Languages" }
+];
+
+let currentExampleKey = null;
+
+function renderMenu(list){
+  const menu = document.getElementById('exampleMenu');
+  menu.innerHTML = '';
+  const groups = Array.from(new Set(list.map(x=>x.group)));
+  for (const g of groups){
+    const sect = document.createElement('div');
+    sect.className = 'menu-group';
+    const title = document.createElement('div');
+    title.className = 'menu-title';
+    title.textContent = g;
+    sect.appendChild(title);
+    for (const item of list.filter(x=>x.group===g)){
+      const row = document.createElement('div');
+      row.className = 'menu-item';
+      row.onclick = ()=>{ pickExample(item); };
+      const meta = document.createElement('div'); meta.className='meta';
+      const name = document.createElement('div'); name.className='name'; name.textContent = `${item.name} — ${item.key}`;
+      const desc = document.createElement('div'); desc.className='desc'; desc.textContent = item.desc;
+      meta.appendChild(name); meta.appendChild(desc);
+      const a = document.createElement('a'); a.className='src'; a.href=item.source; a.target='_blank'; a.rel='noopener'; a.textContent='source ↗';
+      row.appendChild(meta); row.appendChild(a);
+      sect.appendChild(row);
+    }
+    menu.appendChild(sect);
+  }
 }
 
+function filterMenu(q){
+  q = (q||'').toLowerCase();
+  const list = EXAMPLE_LIST.filter(e=>
+    e.key.toLowerCase().includes(q) ||
+    e.name.toLowerCase().includes(q) ||
+    e.desc.toLowerCase().includes(q) ||
+    (e.source && e.source.toLowerCase().includes(q)) ||
+    e.group.toLowerCase().includes(q)
+  );
+  renderMenu(list);
+}
+
+function pickExample(item){
+  const input = document.getElementById('exampleSearch');
+  input.value = `${item.name} — ${item.key}`;
+  document.getElementById('exampleMenu').hidden = true;
+  loadExample(item.key);
+}
+
+/* -------------- Loader & parser wiring -------------- */
 function loadExample(name){
   const ex = EXAMPLES[name];
+  if (!ex) return;
+  currentExampleKey = name;
 
-  // Toggle Source link
-  if (ex && ex.source) {
-    sourceLink.href = ex.source;
-    sourceLink.style.display = 'inline-block';
-  } else {
-    sourceLink.removeAttribute('href');
-    sourceLink.style.display = 'none';
-  }
-
-  // Update grammar and input
   const g = ex.grammar();
   const i = ex.input();
   document.getElementById('taGrammar').value = g;
   document.getElementById('taInput').value = i;
 
-  // Clear previous parse outputs
   document.getElementById('status').innerHTML = '';
   document.getElementById('highlight').innerHTML = '';
   document.getElementById('tree').innerHTML = '';
@@ -970,11 +1063,8 @@ function loadExample(name){
   document.getElementById('trace').textContent = '';
   document.getElementById('serializedText').textContent = '';
 
-  // Stay on Input tab
   switchTab('input');
 }
-sel.onchange = ()=>loadExample(sel.value);
-sel.value = "JSON.peg"; sel.onchange();
 
 function parseNow(){
   const grammarTxt = document.getElementById('taGrammar').value;
@@ -984,7 +1074,7 @@ function parseNow(){
     ast = (root.lang==='PEG' && root.ast) ? root.ast : root;
   } catch (e) {
     switchTab('parsed');
-    // Extra debug to pinpoint offending char
+    // Pinpoint offending char
     const m = /position (\d+)/.exec(e.message);
     let snippet = '';
     if (m) {
@@ -1021,8 +1111,8 @@ function parseNow(){
 
   highlight(document.getElementById('highlight'), res.input, res.ok?res.pos:(res.farthest?res.farthest.pos:0));
 
-  const ex = EXAMPLES[sel.value];
-  const normalized = ex.normalizeParsed(res.ok?res.value:'(no value)');
+  const ex = EXAMPLES[currentExampleKey];
+  const normalized = ex ? ex.normalizeParsed(res.ok?res.value:'(no value)') : (res.ok?res.value:'(no value)');
   renderTree(document.getElementById('tree'), normalized);
   document.getElementById('raw').textContent = JSON.stringify(res, null, 2);
   const tr = res.farthest ? `farthest pos: ${res.farthest.pos}\nline: ${res.farthest.line}, col: ${res.farthest.col}\ncontext: ${res.farthest.ctx}` : 'n/a';
@@ -1033,6 +1123,40 @@ function parseNow(){
     : JSON.stringify(normalized, null, 2);
   document.getElementById('serializedText').textContent = serialized;
 }
+
+/* init picker & default example */
+renderMenu(EXAMPLE_LIST);
+const pickerInput = document.getElementById('exampleSearch');
+const menuEl = document.getElementById('exampleMenu');
+const chevBtn = document.getElementById('exampleChevron');
+chevBtn.addEventListener('click', (e)=>{
+  e.stopPropagation();
+  if (menuEl.hidden) {
+    renderMenu(EXAMPLE_LIST); // show all examples when opening via chevron
+    pickerInput.value = '';   // clear the search box when opening menu
+    menuEl.hidden = false;
+    pickerInput.focus();
+  } else {
+    menuEl.hidden = true;
+  }
+});
+pickerInput.addEventListener('input', ()=>{
+  menuEl.hidden = false;
+  filterMenu(pickerInput.value);
+});
+pickerInput.addEventListener('focus', ()=>{
+  menuEl.hidden = false;
+  if ((pickerInput.value||'').trim()==='') {
+    renderMenu(EXAMPLE_LIST); // show all examples on focus if query empty
+  } else {
+    filterMenu(pickerInput.value);
+  }
+});
+document.addEventListener('click', (e)=>{
+  const picker = document.querySelector('.picker');
+  if (!picker.contains(e.target)) menuEl.hidden = true;
+});
+pickExample(EXAMPLE_LIST.find(x=>x.key==="JSON.peg"));
 </script>
 </body>
 </html>
